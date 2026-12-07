@@ -908,7 +908,7 @@ tr.drag-over { border-top: 3px solid var(--primary); }
     <input id="q" type="search" placeholder="SKU o descripción (mín. 2) · ej: 044 o dispenser" data-ph-original="SKU o descripción (mín. 2) · ej: 044 o dispenser" autocomplete="off" autofocus
            enterkeyhint="search">
     <button onclick="buscar()" aria-label="Buscar">🔍</button>
-    <button onclick="abrirScanner()" id="btn-scan" aria-label="Escanear código de barras" title="Escanear código de barras"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="display:block;"><path d="M4 7V5h2M20 7V5h-2M4 17v2h2M20 17v2h-2M7 8v8M10.5 8v8M13.5 8v8M17 8v8"/></svg></button>
+    <button onclick="abrirScanner()" id="btn-scan" aria-label="Escanear el QR o el código de barras" title="Escanear el QR o el código de barras de la etiqueta"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="display:block;"><path d="M4 7V5h2M20 7V5h-2M4 17v2h2M20 17v2h-2M7 8v8M10.5 8v8M13.5 8v8M17 8v8"/></svg></button>
     <div class="kebab-wrap">
       <button id="kebab-btn" onclick="toggleKebab(event)" title="Menú" aria-label="Menú">⋮</button>
       <div class="kebab-menu" id="kebab-menu">
@@ -947,7 +947,7 @@ tr.drag-over { border-top: 3px solid var(--primary); }
 
 <div id="scan-modal-bg" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:90; flex-direction:column; align-items:center; justify-content:center; gap:14px;">
   <video id="scan-video" autoplay playsinline style="width:92%; max-width:480px; border-radius:14px;"></video>
-  <div style="color:white; font-size:14px;">Apuntá al código de barras de la etiqueta</div>
+  <div style="color:white; font-size:14px;">Apuntá al QR o al código de barras de la etiqueta</div>
   <button onclick="cerrarScanner()" style="background:white;border:none;border-radius:999px;padding:10px 22px;font-size:15px;font-weight:600;cursor:pointer;">Cancelar</button>
 </div>
 
@@ -2522,7 +2522,8 @@ async function abrirScanner() {
       // Camino nativo (Chrome Android)
       if (!(await abrirCamara())) return;
       video.srcObject = scanStream;
-      let formatos = ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'itf'];
+      // (7-dic-2026, JP: «estamos cambiando las etiquetas de los productos por QR») el QR de la etiqueta trae el código del artículo
+      let formatos = ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'itf'];
       try {
         const sop = await BarcodeDetector.getSupportedFormats();
         formatos = formatos.filter(f => sop.includes(f));
@@ -3322,7 +3323,7 @@ mostrarVacio();
   }, true);
 })();
 </script>
-<script src="manual.js?v=21"></script>
+<script src="manual.js?v=22"></script>
 <script src="inventario.js?v=5"></script>
 <script>
 // (24-ago) Blindaje iOS: re-suscripcion automatica de push (ver regla en

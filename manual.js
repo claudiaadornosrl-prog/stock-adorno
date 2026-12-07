@@ -88,10 +88,10 @@ function _manualSecciones() {
     },
     {
       icon: '📷', titulo: 'Escáner de códigos',
-      desc: 'Escaneá el código de barras del producto con la cámara y va directo a la ficha.',
+      desc: 'Escaneá con la cámara el QR o el código de barras de la etiqueta del producto y va directo a la ficha.',
       pasos: [
         'Tocá el ícono de la cámara al lado del buscador.',
-        'Apuntá al código de barras — funciona en Android y iPhone.',
+        'Apuntá al QR de la etiqueta nueva, o al código de barras de las etiquetas viejas: lee los dos, en Android y en iPhone.',
         'La cámara se cierra sola si salís de la pantalla o si pasan 2 minutos sin leer ningún código: en las compus con fichador por cámara, mientras el lector está abierto no se puede fichar. Para seguir, tocá de nuevo el ícono.',
         'Si el producto no tiene foto, podés tocar "📷 Pedir foto" y le llega el aviso a Oficina (salvo discontinuados).',
       ],
