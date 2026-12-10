@@ -907,7 +907,7 @@ tr.drag-over { border-top: 3px solid var(--primary); }
   <div class="search-box">
     <input id="q" type="search" placeholder="SKU o descripción (mín. 2) · ej: 044 o dispenser" data-ph-original="SKU o descripción (mín. 2) · ej: 044 o dispenser" autocomplete="off" autofocus
            enterkeyhint="search">
-    <button onclick="buscar()" aria-label="Buscar">🔍</button>
+    <button onclick="buscar(true)" aria-label="Buscar">🔍</button>
     <button onclick="abrirScanner()" id="btn-scan" aria-label="Escanear el QR o el código de barras" title="Escanear el QR o el código de barras de la etiqueta"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="display:block;"><path d="M4 7V5h2M20 7V5h-2M4 17v2h2M20 17v2h-2M7 8v8M10.5 8v8M13.5 8v8M17 8v8"/></svg></button>
     <div class="kebab-wrap">
       <button id="kebab-btn" onclick="toggleKebab(event)" title="Menú" aria-label="Menú">⋮</button>
@@ -1237,6 +1237,7 @@ function toggleProveedor() {
     ? 'Proveedor (ej: FGR, Espalma, Loli)…'
     : inp.dataset.phOriginal || inp.placeholder;
   inp.focus();
+  if (!inp.value.trim() && ultimoResultado?.q) inp.value = ultimoResultado.q;
   if (inp.value.trim().length >= 2) buscar();
 }
 
@@ -1908,16 +1909,21 @@ async function registrarQuienYa(funcion, previo, detalle, localPermiso) {
 }
 
 let debounceTimer = null;
+// (10-dic-2026, JP: «cuando las chicas escriban en el buscador un SKU y aprieten Enter, que la búsqueda quede, pero que el
+// texto se borre, así pueden escribir otro SKU») Enter (o la lupa) busca y, si encontró algo, vacía la casilla: el
+// resultado queda en pantalla y lo buscado pasa al texto gris de la casilla. Si no encontró nada, el texto queda para
+// corregirlo. Vaciar por código no dispara 'input', así que el resultado no se borra.
+const qPhBase = () => { const inp = document.getElementById('q'); return buscarPorProveedor ? 'Proveedor (ej: FGR, Espalma, Loli)…' : inp.dataset.phOriginal || inp.placeholder; };
 document.getElementById('q').addEventListener('input', () => {
   clearTimeout(debounceTimer);
-  if (!document.getElementById('q').value.trim()) { ultimoResultado = null; mostrarVacio(); return; }
+  if (!document.getElementById('q').value.trim()) { ultimoResultado = null; document.getElementById('q').placeholder = qPhBase(); mostrarVacio(); return; }
   debounceTimer = setTimeout(buscar, 450);
 });
 document.getElementById('q').addEventListener('keydown', e => {
-  if (e.key === 'Enter') { clearTimeout(debounceTimer); buscar(); }
+  if (e.key === 'Enter') { clearTimeout(debounceTimer); buscar(true); }
 });
 
-async function buscar() {
+async function buscar(vaciar) {
   const cont = document.getElementById('resultados');
   const q = document.getElementById('q').value.trim();
   if (q.length < 2) return;
@@ -1941,6 +1947,12 @@ async function buscar() {
     ultimoResultado = { articulos: agrupar(data || []), q };
     if ((data || []).length) guardarReciente(q);
     render(ultimoResultado.articulos, q);
+    const inp = document.getElementById('q');
+    if (vaciar && (data || []).length && inp.value.trim() === q) {   // si mientras tanto escribió otra cosa, no se la borro
+      inp.value = '';
+      inp.placeholder = `🔎 ${q} · escribí otro código y Enter`;
+      inp.focus();
+    }
   } catch (e) {
     cont.innerHTML = `<div class="empty">⚠️ ${escHtml(errTxt(e))}</div>`;
   }
@@ -3323,7 +3335,7 @@ mostrarVacio();
   }, true);
 })();
 </script>
-<script src="manual.js?v=22"></script>
+<script src="manual.js?v=23"></script>
 <script src="inventario.js?v=5"></script>
 <script>
 // (24-ago) Blindaje iOS: re-suscripcion automatica de push (ver regla en

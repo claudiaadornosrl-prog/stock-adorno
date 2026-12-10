@@ -80,6 +80,7 @@ function _manualSecciones() {
       desc: 'Stock, precio y foto de cualquier artículo en los 3 locales.',
       pasos: [
         'Escribí parte de la descripción o el SKU. Con "🏭 Buscar por proveedor" (menú ⋮) buscás por marca.',
+        'Al apretar Enter (o la lupa) el resultado queda en pantalla y la casilla se vacía sola, así escribís el código siguiente sin borrar nada; lo último que buscaste queda en gris adentro de la casilla. Si no encontró nada, el texto queda para que lo corrijas.',
         'Cada resultado muestra el stock por local y el precio vigente (el precio oficial es el de Oficina).',
         'Tocá un artículo para ver los colores y variantes disponibles.',
         'Tus búsquedas recientes quedan guardadas abajo del buscador para repetirlas con un toque.',
