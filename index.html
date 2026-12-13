@@ -748,6 +748,14 @@ body { margin: 0; font-family: 'URW Gothic', -apple-system, BlinkMacSystemFont, 
 .web-prox { background: #fef3c7; color: #92400e; }
 .web-arribo { background: #e0f2fe; color: #075985; }
 .web-no { background: #f3f4f6; color: #6b7280; }
+/* (13-dic-2026, JP) 🔒 mercadería comprometida (señas y guardado del POS) */
+#q { min-width: 0; }   /* en celulares angostos la casilla no se achicaba y el ⋮ quedaba afuera */
+.comp:empty { display: none; }
+.comp-pill { margin-top: 3px; border: 0; border-radius: 999px; padding: 4px 9px; background: #fef3c7; color: #78350f; font: inherit;
+  font-size: 11px; font-weight: 700; cursor: pointer; line-height: 1.2; }
+.comp-disp { font-size: 11px; font-weight: 700; color: var(--text); margin-top: 3px; }
+.comp-mini { color: #92400e; font-size: 11px; margin-left: 2px; }
+.comp-prueba { background: #f3f4f6; color: #374151; border-radius: 999px; padding: 1px 8px; font-size: 11px; white-space: nowrap; }
 .porllegar-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
 .porllegar-tabla th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
   padding: 8px 10px; white-space: nowrap; }
@@ -849,7 +857,7 @@ tr.drag-over { border-top: 3px solid var(--primary); }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* (11-nov-2026) Banner común (/hub/banner.css): el header viejo (.header/.htabs/.htab) quedó sin uso.
    Las ventanas de Stock tenían z-index 80-90 y el banner común tiene 100: se suben para que no queden tapadas. */
-#scan-modal-bg, #tras-modal-bg, #trasresp-modal-bg, #sug-modal-bg, #espstock-modal-bg, #esp-modal-bg, #porllegar-modal-bg, #corr-modal-bg, #pedcorr-modal-bg { z-index: 300 !important; }
+#scan-modal-bg, #tras-modal-bg, #trasresp-modal-bg, #sug-modal-bg, #espstock-modal-bg, #esp-modal-bg, #porllegar-modal-bg, #comprom-modal-bg, #corr-modal-bg, #pedcorr-modal-bg { z-index: 300 !important; }
 #toast { z-index: 400; }
 /* Listas (Toallas, Ropa de cama…): antes era un menú desplegable desde el ☰ del header; ahora son pastillas
    arriba del apartado Listas (en el banner común los apartados no llevan submenús) */
@@ -919,6 +927,7 @@ tr.drag-over { border-top: 3px solid var(--primary); }
         <button id="mi-proveedor" onclick="toggleProveedor()">🏭 Buscar por proveedor</button>
         <button id="mi-tabla" onclick="toggleVistaTabla()">📋 Vista tabla</button>
         <button id="mi-porllegar" onclick="abrirPorLlegar()">🔜 Por llegar del mayorista</button>
+        <button id="mi-comprom" onclick="abrirComprometido()">🔒 Comprometido</button>
         <button id="mi-pedcorr" onclick="abrirPedidosCorr()">📝 Pedidos de corrección</button>
         <button onclick="doLogout()">👋 Cerrar sesión</button>
       </div>
@@ -1003,6 +1012,16 @@ tr.drag-over { border-top: 3px solid var(--primary); }
     </div>
     <div style="font-size:12px;color:var(--muted);margin-top:4px;">Lo que la web del mayorista (Familia García Regueira) marca como Próximamente o con fecha estimada de arribo.</div>
     <div id="porllegar-contenido" style="margin-top:12px;max-height:65vh;overflow:auto;"><span class="spinner"></span></div>
+  </div>
+</div>
+<!-- (13-dic-2026, JP) 🔒 Mercadería comprometida -->
+<div id="comprom-modal-bg" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:80; align-items:center; justify-content:center; padding:16px;" onclick="if (event.target === this) cerrarComprometido()">
+  <div class="esp-modal" style="max-width:860px;width:100%;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+      <h3 id="comprom-titulo" style="margin:0;font-size:17px;" title="Está en el local pero no disponible: señas vigentes y lo guardado para otro local o para un cliente. Se guarda y se libera desde el POS. Tocá una fila para ver el artículo.">🔒 Comprometido</h3>
+      <button style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--muted);" onclick="cerrarComprometido()" aria-label="Cerrar">×</button>
+    </div>
+    <div id="comprom-contenido" style="margin-top:12px;max-height:65vh;overflow:auto;"></div>
   </div>
 </div>
 <!-- (25-nov-2026, JP) 📝 Pedir una corrección a Oficina (los artículos y los precios los cambia solo Oficina, en Productos) -->
@@ -2022,7 +2041,7 @@ function render(articulos, q) {
       const st = a.stocks[loc];
       if (st == null) return '<td style="text-align:center;color:#d1d5db;">—</td>';
       const v = Math.round(st);
-      return `<td style="text-align:center;font-family:ui-monospace,monospace;font-weight:600;color:${v > 0 ? 'var(--text)' : '#dc2626'};">${v}</td>`;
+      return `<td style="text-align:center;font-family:ui-monospace,monospace;font-weight:600;color:${v > 0 ? 'var(--text)' : '#dc2626'};" data-valor="${v}">${v}<span id="compt-${cssId(a.sku)}-${loc}"></span></td>`;
     };
     cont.innerHTML = `
       <div style="background:white;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,0.08);overflow-x:auto;">
@@ -2033,6 +2052,7 @@ function render(articulos, q) {
             <th style="padding:8px 6px;">Alc</th>
             <th style="padding:8px 6px;">Uni</th>
             <th style="padding:8px 6px;">Ofi</th>
+            <th style="padding:8px 6px;" title="Stock de los tres locales menos lo comprometido (señas y guardado)">Disponible</th>
             <th style="padding:8px 10px;text-align:left;">Mayorista</th>
           </tr></thead>
           <tbody>${filas.map((a, i) => `
@@ -2040,6 +2060,7 @@ function render(articulos, q) {
               <td style="padding:7px 10px;font-family:ui-monospace,monospace;font-weight:700;white-space:nowrap;">${escHtml(a.sku)}</td>
               <td style="padding:7px 10px;">${escHtml(a.descripcion || '—')}${a.discontinuado ? ' <span style="font-size:10px;color:#b91c1c;">DISC</span>' : ''}</td>
               ${celda(a, 'alcorta')}${celda(a, 'unicenter')}${celda(a, 'oficina')}
+              <td style="text-align:center;font-family:ui-monospace,monospace;font-weight:700;" id="compd-${cssId(a.sku)}"></td>
               <td style="padding:7px 10px;" id="webmt-${cssId(a.sku)}"></td>
             </tr>`).join('')}
           </tbody>
@@ -2048,14 +2069,14 @@ function render(articulos, q) {
       <div style="font-size:11px;color:var(--muted);margin-top:8px;text-align:center;">
         ${filas.length} artículo(s)${articulos.length > 150 ? ` de ${articulos.length} — afiná la búsqueda` : ''} · tocá una fila para ver la ficha completa
       </div>`;
-    pintarWebMayorista(filas);
+    pintarWebMayorista(filas); pintarComprometido(filas);
     return;
   }
   const top = articulos.slice(0, 30);
   cont.innerHTML = top.map(cardHtml).join('') +
     (articulos.length > 30 ? `<div class="empty">…y ${articulos.length - 30} resultados más. Afiná la búsqueda.</div>` : '');
   cargarImagenes(top.map(a => a.sku), new Set(top.filter(a => a.discontinuado).map(a => a.sku)));
-  pintarWebMayorista(top);
+  pintarWebMayorista(top); pintarComprometido(top);
 }
 
 async function cargarImagenes(skus, descontinuados) {
@@ -2405,6 +2426,107 @@ function verDesdePorLlegar(sku) {
   document.getElementById('q').value = sku;
   buscar();
 }
+
+// ═══ 🔒 MERCADERÍA COMPROMETIDA (13-dic-2026, JP: «¿cómo veo la mercadería comprometida en el módulo Stock?» → «Sí, armalo») ═══
+// Sigue físicamente en el local pero no está disponible: señas vigentes + lo guardado para otro local o un cliente. Se compromete
+// y se libera SOLO en el POS; acá se mira. Cantidades: pos_reservas(local). Detalle: pos_comprometido_lista(local), que solo
+// contesta por los locales que la persona puede ver; de los demás queda la cantidad sola.
+let COMP = null, compAt = 0, compProm = null, compPrueba = false;   // COMP = { local: { SKU: cantidad } }; null = no se sabe
+function cargarComprometido(forzar) {
+  if (compProm) return compProm;
+  if (!forzar && Date.now() - compAt < 60000) return Promise.resolve(COMP);
+  compProm = (async () => {
+    try {
+      const u = await sb.rpc('pos_es_usuario');
+      if (u.error) throw u.error;
+      if (!u.data) COMP = null;   // pos_reservas le contestaría vacío: no afirmar que no hay nada comprometido
+      else {
+        const [modo, ...rs] = await Promise.all([sb.rpc('pos_modo'), ...LOCALES.map(l => sb.rpc('pos_reservas', { p_local: l }))]);
+        const m = {};
+        rs.forEach((r, i) => {
+          if (r.error) throw r.error;
+          const d = m[LOCALES[i]] = {};
+          (r.data || []).forEach(x => { const k = String(x.sku).toUpperCase(); d[k] = (d[k] || 0) + Number(x.cantidad || 0); });
+        });
+        COMP = m; compPrueba = modo.data === 'prueba';
+      }
+    } catch (e) { console.warn('comprometido', e); COMP = null; }
+    compAt = Date.now(); compProm = null;
+    return COMP;
+  })();
+  return compProm;
+}
+const compDe = (sku, l) => (COMP && COMP[l] && COMP[l][String(sku).toUpperCase()]) || 0;
+const compDisp = (a, l) => Math.max(0, Math.round(a.stocks[l] || 0) - compDe(a.sku, l));
+async function pintarComprometido(lista, forzar) {
+  await cargarComprometido(forzar);
+  for (const a of lista) {
+    for (const l of LOCALES) {
+      const n = compDe(a.sku, l), chip = document.getElementById(`chip-${cssId(a.sku)}-${l}`);
+      const el = chip && chip.querySelector('.comp');
+      if (el) el.innerHTML = n ? `<button class="comp-pill" onclick="event.stopPropagation();abrirComprometido('${escAttr(a.sku)}')" title="${fmtQty(n)} comprometido${n === 1 ? '' : 's'} (seña o guardado): está en el local pero no disponible. Tocá para ver el motivo">🔒 ${fmtQty(n)} comprometido${n === 1 ? '' : 's'}</button><div class="comp-disp">${compDisp(a, l)} disponible${compDisp(a, l) === 1 ? '' : 's'}</div>` : '';
+      const c = document.getElementById(`compt-${cssId(a.sku)}-${l}`);
+      if (c) c.innerHTML = n ? `<span class="comp-mini" title="${fmtQty(n)} comprometido${n === 1 ? '' : 's'}">·${fmtQty(n)}</span>` : '';
+    }
+    const d = document.getElementById('compd-' + cssId(a.sku));
+    if (d) {
+      const t = LOCALES.reduce((s, l) => s + compDisp(a, l), 0);
+      d.textContent = COMP ? t : '—';
+      d.title = COMP ? LOCALES.map(l => `${LOCAL_LABEL[l]}: ${compDisp(a, l)}`).join(' · ') : 'No pude leer lo comprometido';
+    }
+  }
+}
+const COMP_MOTIVO = { otro_local: 'Guardado para otro local', cliente: 'Guardado para un cliente', otro: 'Guardado' };
+// sin código: la lista de todos los locales (menú ⋮); con código: solo ese artículo
+async function abrirComprometido(sku) {
+  document.getElementById('kebab-menu')?.classList.remove('open');
+  if (!(await puedeVer('stock.buscar'))) return;
+  const bg = document.getElementById('comprom-modal-bg'), cont = document.getElementById('comprom-contenido');
+  document.getElementById('comprom-titulo').textContent = '🔒 Comprometido' + (sku ? ' · ' + sku : '');
+  cont.innerHTML = '<div style="text-align:center;padding:24px;"><span class="spinner"></span></div>';
+  bg.style.display = 'flex';
+  try {
+    await cargarComprometido(true);
+    if (!COMP) { cont.innerHTML = '<div class="empty">No pude leer lo comprometido con tu usuario. Probá de nuevo; si sigue igual, avisale a administración.</div>'; return; }
+    const listas = await Promise.all(LOCALES.map(l => sb.rpc('pos_comprometido_lista', { p_local: l, p_avisos: false })));
+    const filas = [], vistos = new Set(), resto = {};
+    LOCALES.forEach(l => { resto[l] = { ...COMP[l] }; });
+    const sumar = (f) => { filas.push(f); const k = String(f.sku).toUpperCase(); if (resto[f.local]) resto[f.local][k] = (resto[f.local][k] || 0) - f.n; };
+    listas.forEach(r => {
+      if (r.error || !r.data) return;   // sin acceso a ese local: queda la cantidad sola
+      (r.data.senas || []).forEach(s => (s.items || []).forEach(i => sumar({ local: s.local, sku: i.sku, desc: i.descripcion, n: Number(i.cantidad),
+        que: 'Seña' + (s.cliente_nombre ? ' de ' + s.cliente_nombre : ''), det: [s.factura && `factura ${s.letra || ''} ${s.factura}`, s.vendedora_nombre].filter(Boolean).join(' · '), fecha: s.fecha, dias: s.dias, prueba: compPrueba })));
+      (r.data.guardado || []).forEach(g => {
+        if (vistos.has(g.id)) return; vistos.add(g.id);   // viene en la lista del local que lo tiene y en la del que lo espera
+        sumar({ local: g.local, sku: g.sku, desc: g.descripcion, n: Number(g.cantidad),
+          que: g.motivo === 'otro_local' && g.para_local ? 'Guardado para ' + (LOCAL_LABEL[g.para_local] || g.para_local) : g.motivo === 'cliente' && g.cliente ? 'Guardado para ' + g.cliente : COMP_MOTIVO[g.motivo] || 'Guardado',
+          det: [g.nota, g.creado_nombre].filter(Boolean).join(' · '), fecha: g.fecha, dias: g.dias });
+      });
+    });
+    LOCALES.forEach(l => Object.entries(resto[l]).forEach(([k, n]) => { if (n > 0) filas.push({ local: l, sku: k, desc: '', n, que: 'Seña o guardado', det: 'el motivo lo ve ' + LOCAL_LABEL[l] }); }));
+    const ver = sku ? filas.filter(f => String(f.sku).toUpperCase() === String(sku).toUpperCase()) : filas;
+    const faltan = [...new Set(ver.filter(f => !f.desc).map(f => f.sku))], desc = {};
+    for (let i = 0; i < faltan.length; i += 150) {
+      const { data } = await sb.from('stock_articulos').select('sku, descripcion').in('sku', faltan.slice(i, i + 150));
+      (data || []).forEach(x => { if (x.descripcion) desc[x.sku.toUpperCase()] = x.descripcion; });
+    }
+    ver.sort((a, b) => LOCALES.indexOf(a.local) - LOCALES.indexOf(b.local) || (b.dias || 0) - (a.dias || 0) || String(a.sku).localeCompare(String(b.sku)));
+    cont.innerHTML = !ver.length ? `<div class="empty">${sku ? 'Este artículo no tiene nada comprometido.' : 'Hoy no hay mercadería comprometida en ningún local.'}</div>` : `
+      <div class="porllegar-wrap"><table class="porllegar-tabla">
+        <thead><tr><th>Local</th>${sku ? '' : '<th>Código</th><th>Artículo</th>'}<th class="num">Cant.</th><th>Motivo</th><th>Desde</th></tr></thead>
+        <tbody>${ver.map(f => `<tr style="cursor:pointer;" onclick="verDesdeComprometido('${escAttr(f.sku)}')">
+          <td style="white-space:nowrap;">${escHtml(LOCAL_LABEL[f.local] || f.local)}</td>
+          ${sku ? '' : `<td style="font-family:ui-monospace,monospace;font-weight:700;white-space:nowrap;">${escHtml(f.sku)}</td>
+          <td>${escHtml(f.desc || desc[String(f.sku).toUpperCase()] || '—')}</td>`}
+          <td class="num" style="font-weight:700;">${fmtQty(f.n)}</td>
+          <td>${escHtml(f.que)}${f.prueba ? ' <span class="comp-prueba" title="El POS todavía está en prueba: esta seña no es real">🧪 prueba</span>' : ''}${f.det ? `<div style="font-size:11px;color:var(--muted);">${escHtml(f.det)}</div>` : ''}</td>
+          <td data-valor="${escHtml(f.fecha || '')}" style="white-space:nowrap;">${f.fecha ? `${fechaDM(f.fecha)}<div style="font-size:11px;color:var(--muted);">${f.dias === 0 ? 'hoy' : f.dias === 1 ? 'hace 1 día' : `hace ${f.dias} días`}</div>` : '—'}</td></tr>`).join('')}</tbody>
+      </table></div>`;
+    if (ultimoResultado) pintarComprometido(ultimoResultado.articulos);
+  } catch (e) { cont.innerHTML = `<div class="empty">⚠️ ${escHtml(errTxt(e))}</div>`; }
+}
+function cerrarComprometido() { document.getElementById('comprom-modal-bg').style.display = 'none'; }
+function verDesdeComprometido(sku) { cerrarComprometido(); document.getElementById('q').value = sku; buscar(); }
 
 // ═══ 📝 PEDIR UNA CORRECCIÓN A OFICINA (25-nov-2026) ═════════════════════════════════════════════════════════════════════
 // JP: «desde los locales, hay que dejarles un botón en el alta del producto para que pueda dejar una "solicitud de
@@ -3171,6 +3293,7 @@ function cardHtml(a) {
     return `<div class="stock-chip ${cls}" id="chip-${cssId(a.sku)}-${l}" ${tiene && st > 0 && veo('stock.traslados') ? `onclick="abrirTraslado('${escAttr(a.sku)}','${l}')" style="cursor:pointer;" title="Pedir traslado desde ${LOCAL_LABEL[l]}"` : ''}>
       <div class="loc">${LOCAL_LABEL[l]}</div>
       <div class="qty">${tiene ? fmtQty(st) : '—'}</div>
+      <div class="comp"></div>
       <div class="live"></div>
     </div>`;
   }).join('');
@@ -3257,6 +3380,8 @@ async function verificarEnVivo(sku) {
   for (const id of pendientes) marcarChip(sku, porId[id], 'sin respuesta', false);
 
   if (btn) { btn.disabled = false; btn.textContent = '⚡'; }
+  const art = (ultimoResultado?.articulos || []).find(a => a.sku === sku);
+  if (art) pintarComprometido([art], true);   // con el stock recién leído
 }
 
 function actualizarChipVivo(sku, local, payload) {
@@ -3266,6 +3391,7 @@ function actualizarChipVivo(sku, local, payload) {
   chip.classList.remove('ok', 'cero');
   chip.classList.add(st > 0 ? 'ok' : 'cero');
   chip.querySelector('.qty').textContent = fmtQty(st);
+  const art = (ultimoResultado?.articulos || []).find(x => x.sku === sku); if (art) art.stocks[local] = st;   // para «disponible»
   const live = chip.querySelector('.live');
   live.textContent = '✓ en vivo';
   live.classList.add('done');
@@ -3335,7 +3461,7 @@ mostrarVacio();
   }, true);
 })();
 </script>
-<script src="manual.js?v=23"></script>
+<script src="manual.js?v=24"></script>
 <script src="inventario.js?v=5"></script>
 <script>
 // (24-ago) Blindaje iOS: re-suscripcion automatica de push (ver regla en

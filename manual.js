@@ -98,6 +98,19 @@ function _manualSecciones() {
       ],
     },
     {
+      icon: '🔒', titulo: 'Mercadería comprometida',
+      desc: 'Lo comprometido está físicamente en el local pero no está disponible para vender: lo señado por un cliente y lo guardado para otro local o para un cliente. El stock que muestra Stock sigue siendo el físico; lo comprometido se ve aparte.',
+      pasos: [
+        'En cada artículo, debajo del stock del local: «🔒 1 comprometido» y cuántos quedan disponibles. Si no aparece, ese local no tiene nada comprometido de ese artículo.',
+        'Tocando «🔒 … comprometido» se ve el motivo (seña de quién, guardado para qué local o cliente), quién lo cargó y desde cuándo.',
+        'En la vista tabla, el «·1» al lado del stock de un local es lo comprometido, y la columna «Disponible» es el stock de los tres locales menos lo comprometido.',
+        'En el menú ⋮, «🔒 Comprometido» muestra todo lo comprometido en los tres locales. Tocando una fila se busca ese artículo.',
+        'De los locales que tu usuario no puede ver en el POS aparece la cantidad, sin el motivo: preguntale a ese local.',
+        'Desde Stock solo se mira. Para guardar mercadería: en el POS, Vender → buscar el artículo → «Guardar». Para liberarla: en el POS, Pedidos → «Comprometido».',
+        '🧪 prueba: mientras el POS está en prueba, esas señas no son reales.',
+      ],
+    },
+    {
       icon: '🏭', titulo: 'Lo que dice la web del mayorista',
       desc: 'En cada artículo de Familia García Regueira (el mayorista) aparece lo que dice su web, www.claudiaadorno.com, que muestra el stock de su depósito.',
       pasos: [
@@ -182,6 +195,7 @@ function _manualSecciones() {
         '🔔 Notificaciones: activalas para enterarte de traslados y avisos. En iPhone requiere la app instalada en pantalla de inicio. Si el teléfono las apaga solo (maña de iOS), la app las reactiva automáticamente al abrirla.',
         '🎯 Solo resultado exacto / 🚫 Ocultar sin stock / 📋 Vista tabla: filtros de búsqueda a gusto.',
         '🔜 Por llegar del mayorista: lo que la web del mayorista marca como Próximamente o con fecha estimada de arribo.',
+        '🔒 Comprometido: lo señado y lo guardado en los tres locales, que está pero no está disponible.',
         '📝 Pedidos de corrección: lo que tu local le pidió corregir a Oficina y lo que contestó.',
         '⬇ Instalar la app: para tenerla como aplicación en el celu.',
       ],
