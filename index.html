@@ -866,6 +866,7 @@ tr.drag-over { border-top: 3px solid var(--primary); }
   padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .listas-chips button:hover { background: #f3f4f6; }
 .listas-chips button.on { background: #4F6B68; border-color: #4F6B68; color: white; font-weight: 700; }
+.esp-num-in { width: 52px; text-align: center; border: 1px solid var(--border); border-radius: 999px; padding: 3px 6px; font: inherit; font-weight: 700; color: var(--primary); }
 </style>
 </head>
 <body>
@@ -947,6 +948,7 @@ tr.drag-over { border-top: 3px solid var(--primary); }
     <span style="display:flex;gap:6px;align-items:center;">
       <button class="btn-live" id="btn-sugerencias" style="display:none;border-color:#f59e0b;color:#b45309;background:#fffbeb;"
               onclick="abrirSugerencias()" title="Modelos nuevos detectados sin lista"></button>
+      <button class="btn-live" id="btn-esp-acomodar" style="display:none;" onclick="toggleAcomodar()" title="Acomodar la tabla de tu local: número de exhibición y qué filas se muestran (el orden se cambia arrastrando ⠿)">🔢 Acomodar</button>
       <button class="btn-live" id="btn-esp-add" style="display:none;" onclick="abrirEspalmaEdit(null)" title="Agregar modelo">＋</button>
     </span>
   </div>
@@ -1392,6 +1394,7 @@ async function detectarAdmin() {
 function aplicarPermisosPantalla() {
   for (const t of Object.keys(TABS_FUNC)) { const b = document.getElementById('tab-' + t); if (b) b.style.display = tabVisible(t) ? '' : 'none'; }
   document.getElementById('btn-esp-add').style.display = veo('stock.listas_editar') ? '' : 'none';
+  document.getElementById('btn-esp-acomodar').style.display = veoEn('stock.listas_ordenar', miLocalStock) ? '' : 'none';
   if (!tabVisible('stock')) {
     const primera = Object.keys(TABS_FUNC).find(tabVisible);
     if (primera) verTab(primera);
@@ -1412,10 +1415,12 @@ async function cargarEspalma() {
     // si un modelo no tiene orden local, usa el orden general)
     try {
       const { data: ol } = await sb.from('stock_orden_local')
-        .select('modelo_id, orden').eq('local', miLocalStock);
-      const mapa = Object.fromEntries((ol || []).map(r => [r.modelo_id, r.orden]));
-      for (const m of espCache) m.orden_local = mapa[m.id] ?? null;
+        .select('modelo_id, orden, numero, oculta').eq('local', miLocalStock);
+      const mapa = Object.fromEntries((ol || []).map(r => [r.modelo_id, r]));
+      for (const m of espCache) { const o = mapa[m.id]; m.orden_local = o?.orden ?? null; m.numero_mio = o?.numero ?? null; m.oculta_mia = !!o?.oculta; }
     } catch (_) {}
+    await cargarTablasDef();
+    espFilasOk = {};
     renderEspalma();
     actualizarPreciosEspalma();
     chequearSugerencias();
@@ -1424,7 +1429,53 @@ async function cargarEspalma() {
   }
 }
 
+// (15-dic-2026, JP) Las tablas se arman desde Productos: cada artículo va asignado a una fila (stock_tabla_articulos).
+// stock_tabla_filas trae, por fila, sus artículos (lo asignado + lo que engancha el patrón viejo y no está en otra fila)
+// con el stock por local y el precio. Los títulos de las columnas salen de stock_tablas.
+let espFilasOk = {};
+async function cargarTablasDef() {
+  try {
+    const { data, error } = await sb.from('stock_tablas').select('clave,nombre,icono,columnas,con_numero,orden').eq('activa', true).order('orden');
+    if (error || !data?.length) return;
+    for (const t of data) {
+      const cols = (t.columnas || []).map(c => c.titulo);
+      while (cols.length < 3) cols.push('');
+      const def = { id: t.clave, label: `${t.icono || ''} ${t.nombre}`.trim(), cols: [...cols.slice(0, 3), 'Precio'], numero: !!t.con_numero };
+      const i = LISTAS_CATS.findIndex(c => c.id === t.clave);
+      if (i >= 0) LISTAS_CATS[i] = def; else LISTAS_CATS.push(def);
+      CAT_LABEL[t.clave] = def.label;
+    }
+    renderListasChips();
+  } catch (_) {}
+}
+const numDe = m => m.numero_mio ?? m.numero_local ?? null;
 async function actualizarPreciosEspalma() {
+  const cat = listaCat;
+  if (espFilasOk[cat]) return;
+  espFilasOk[cat] = true;
+  try {
+    const { data, error } = await sb.rpc('stock_tabla_filas', { p_tabla: cat });
+    if (error) throw error;
+    for (const m of espCache.filter(x => (x.categoria || 'espalma') === cat)) {
+      const items = (data || {})[String(m.id)] || [];
+      m._items = items;
+      const total = it => Object.values(it.stocks || {}).reduce((a, v) => a + Math.max(0, parseFloat(v) || 0), 0);
+      const conStock = items.filter(it => total(it) > 0);
+      // Precio más frecuente entre los colores con stock (si ninguno tiene, entre todos)
+      const cuenta = {};
+      for (const it of (conStock.length ? conStock : items)) if (it.precio > 0) cuenta[it.precio] = (cuenta[it.precio] || 0) + 1;
+      const ord = Object.entries(cuenta).sort((a, b) => b[1] - a[1]);
+      if (ord.length) m.precio = parseFloat(ord[0][0]);
+      m.colores_stock = conStock.length;
+      // Prefijo común de los SKUs con stock (ej: EGIBL, EGIAR → "EGI"); un solo color: el SKU entero
+      let pref = conStock.length ? conStock[0].sku : '';
+      for (const it of conStock.slice(1)) { let i = 0; while (i < pref.length && i < it.sku.length && pref[i] === it.sku[i]) i++; pref = pref.slice(0, i); if (!pref) break; }
+      m.sku_prefijo = pref;
+    }
+    renderEspalma();
+  } catch (e) { espFilasOk[cat] = false; actualizarPreciosEspalmaPatron(); }
+}
+async function actualizarPreciosEspalmaPatron() {   // respaldo: cómo se hacía antes del 15-dic (por la descripción)
   // Toma el precio real y actual de los articulos que matchean el patron.
   // Solo la categoria visible (79 filas totales = mucha consulta al pedo)
   // y solo las que no se consultaron todavia en esta sesion.
@@ -1496,28 +1547,31 @@ function renderEspalma() {
   // Modelos sin ningun color en stock: ocultos (admin los ve atenuados para poder editarlos)
   // Sin stock: ocultos para todos; admin puede mostrarlos con el toggle 👁
   let visibles = espCache.filter(m => (m.categoria || 'espalma') === listaCat)
-    .filter(m => m.colores_stock !== 0);
+    .filter(m => m.colores_stock !== 0)
+    .filter(m => espAcomodar || !m.oculta_mia);   // (15-dic) cada local oculta las filas que no tiene exhibidas
   const ordenDe = m => m.orden_local ?? ((m.orden || 0) + 100000);  // local manda; sin local → al final por orden general
   visibles = visibles.slice().sort((a, b) => ordenDe(a) - ordenDe(b));
   if (cat.numero) {
     // Numeradas primero (orden del local), después las que no tienen número
     visibles = visibles.slice().sort((a, b) => {
-      const na = parseInt(a.numero_local), nb = parseInt(b.numero_local);
+      const na = parseInt(numDe(a)), nb = parseInt(numDe(b));
       if (!isNaN(na) && !isNaN(nb)) return na - nb;
       if (!isNaN(na)) return -1;
       if (!isNaN(nb)) return 1;
-      return (a.orden || 0) - (b.orden || 0);
+      return ordenDe(a) - ordenDe(b);
     });
   }
+  const clic = m => m._items?.length || m.patron;
+  const acom = espAcomodar && ordenable;
   if (!visibles.length) {
     cont.innerHTML = '<div class="empty"><div class="big">🧺</div>No hay modelos con stock en esta lista.' +
       (veo('stock.listas_editar') ? '<br>Usá el botón ＋ para agregar.' : '') + '</div>';
     return;
   }
   const filas = visibles.map(m => `
-    <tr class="${m.patron ? 'esp-fila-click' : ''}" data-id="${m.id}" ${m.colores_stock === 0 ? 'style="opacity:0.45;"' : ''} ${m.patron ? `onclick="abrirEspalmaStock(${m.id})" title="Ver stock por color"` : ''}>
+    <tr class="${clic(m) && !acom ? 'esp-fila-click' : ''}" data-id="${m.id}" ${m.colores_stock === 0 || m.oculta_mia ? 'style="opacity:0.45;"' : ''} ${clic(m) && !acom ? `onclick="abrirEspalmaStock(${m.id})" title="Ver stock por color"` : ''}>
       ${ordenable ? '<td class="drag-h" onclick="event.stopPropagation();" title="Arrastrar para reordenar">⠿</td>' : '<td></td>'}
-      ${cat.numero ? `<td style="text-align:center;font-weight:700;color:var(--primary);">${m.numero_local ? escHtml(m.numero_local) : '·'}</td>` : ''}
+      ${cat.numero ? `<td style="text-align:center;font-weight:700;color:var(--primary);">${acom ? `<input class="esp-num-in" value="${escHtml(numDe(m) || '')}" maxlength="10" onchange="guardarFilaLocal(${m.id}, {numero: this.value})" title="Número con que se exhibe en ${escHtml(nomLocal(miLocalStock))}" aria-label="Número de exhibición">` : numDe(m) ? escHtml(numDe(m)) : '·'}</td>` : ''}
       <td><span class="esp-modelo">${escHtml(m.modelo)}</span>
           ${m.nota ? `<div class="esp-nota">${escHtml(m.nota)}</div>` : ''}
           ${m.colores_stock != null ? `<div class="esp-nota">${m.colores_stock === 1 ? '1 color' : m.colores_stock + ' colores'} en stock</div>` : ''}</td>
@@ -1526,15 +1580,34 @@ function renderEspalma() {
       <td>${escHtml(m.toallon || '—')}</td>
       <td>${escHtml(m.gramaje || '—')}</td>
       <td class="esp-precio">${m.precio != null ? fmt$(m.precio) : '—'}</td>
-      ${editable ? `<td><button class="btn-edit-row" onclick="event.stopPropagation();abrirEspalmaEdit(${m.id})" title="Editar">✏️</button></td>` : ''}
+      ${acom ? `<td><button class="btn-edit-row" onclick="event.stopPropagation();guardarFilaLocal(${m.id}, {oculta: ${!m.oculta_mia}})" title="${m.oculta_mia ? 'Oculta en ' + escHtml(nomLocal(miLocalStock)) + ': tocá para mostrarla' : 'Ocultarla en ' + escHtml(nomLocal(miLocalStock)) + ' (no se exhibe)'}">${m.oculta_mia ? '🙈' : '👁'}</button></td>` : editable ? `<td><button class="btn-edit-row" onclick="event.stopPropagation();abrirEspalmaEdit(${m.id})" title="Editar">✏️</button></td>` : ''}
     </tr>`).join('');
   cont.innerHTML = `<div class="esp-wrap"><table class="esp-tabla">
     <thead><tr>
-      <th style="width:26px;"></th>${cat.numero ? '<th style="text-align:center;">N°</th>' : ''}<th>Modelo</th><th>SKU</th><th>${cat.cols[0]}</th><th>${cat.cols[1]}</th><th>${cat.cols[2]}</th><th>${cat.cols[3]}</th>${editable ? '<th></th>' : ''}
+      <th style="width:26px;"></th>${cat.numero ? '<th style="text-align:center;">N°</th>' : ''}<th>Modelo</th><th>SKU</th><th>${cat.cols[0]}</th><th>${cat.cols[1]}</th><th>${cat.cols[2]}</th><th>${cat.cols[3]}</th>${acom || editable ? '<th></th>' : ''}
     </tr></thead>
     <tbody>${filas}</tbody>
   </table></div>`;
   initDragListas();
+}
+let espAcomodar = false;
+const nomLocal = l => ({ alcorta: 'Alcorta', unicenter: 'Unicenter', oficina: 'Oficina' })[l] || l;
+function toggleAcomodar() {
+  espAcomodar = !espAcomodar;
+  const b = document.getElementById('btn-esp-acomodar'); if (b) b.textContent = espAcomodar ? '✔ Listo' : '🔢 Acomodar';
+  renderEspalma();
+}
+async function guardarFilaLocal(id, cambio) {
+  const m = espCache.find(x => x.id === id); if (!m) return;
+  const numero = 'numero' in cambio ? String(cambio.numero || '').trim() : (m.numero_mio ?? '');
+  const oculta = 'oculta' in cambio ? !!cambio.oculta : !!m.oculta_mia;
+  const reg = await registrarQuien('stock.listas_ordenar', { lista: listaCat, local: miLocalStock, fila: m.modelo, numero, oculta }, miLocalStock);
+  if (!reg) { renderEspalma(); return; }
+  const { error } = await reg.db.rpc('stock_tabla_local_guardar', { p_local: miLocalStock, p_modelo_id: id, p_numero: numero, p_oculta: oculta });
+  if (error) { toast('No pude guardar: ' + errTxt(error)); renderEspalma(); return; }
+  m.numero_mio = numero || null; m.oculta_mia = oculta;
+  toast(`✓ ${m.modelo}: ${'oculta' in cambio ? (oculta ? 'oculta' : 'se muestra') : numero ? 'número ' + numero : 'sin número propio'} en ${nomLocal(miLocalStock)}`);
+  renderEspalma();
 }
 
 // ── Detector de modelos nuevos sin lista (solo admin) ──
@@ -1706,17 +1779,23 @@ function initDragListas() {
 
 function abrirEspalmaStock(id) {
   const m = espCache.find(x => x.id === id);
-  if (!m || !m.patron) return;
-  mostrarStockPorColor(m.modelo, m.patron);
+  if (!m) return;
+  if (m._items) return mostrarStockItems(m.modelo, m._items);
+  if (m.patron) mostrarStockPorColor(m.modelo, m.patron);
+}
+function mostrarStockItems(titulo, lista) {   // (15-dic) mismos datos que la fila: lo asignado desde Productos
+  const data = [];
+  for (const it of lista) for (const [local, stock] of Object.entries(it.stocks || {})) data.push({ sku: it.sku, descripcion: it.descripcion, local, stock });
+  mostrarStockPorColor(titulo, null, data);
 }
 
-async function mostrarStockPorColor(titulo, patron) {
+async function mostrarStockPorColor(titulo, patron, filasYa) {
   document.getElementById('espstock-titulo').textContent = titulo + ' · stock por color';
   const cont = document.getElementById('espstock-contenido');
   cont.innerHTML = '<div style="text-align:center;padding:24px;"><span class="spinner"></span></div>';
   document.getElementById('espstock-modal-bg').style.display = 'flex';
   try {
-    const { data, error } = await sb.from('stock_articulos')
+    const { data, error } = filasYa ? { data: filasYa, error: null } : await sb.from('stock_articulos')
       .select('sku, descripcion, local, stock')
       .ilike('descripcion', patron)
       .limit(400);
@@ -3461,7 +3540,7 @@ mostrarVacio();
   }, true);
 })();
 </script>
-<script src="manual.js?v=24"></script>
+<script src="manual.js?v=25"></script>
 <script src="inventario.js?v=5"></script>
 <script>
 // (24-ago) Blindaje iOS: re-suscripcion automatica de push (ver regla en
