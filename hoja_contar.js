@@ -34,7 +34,7 @@ const hcRpc = (f, a) => Promise.race([sb.rpc(f, a), new Promise(ok => setTimeout
 .hc-d{display:inline-block;background:#111;color:white;border-radius:999px;font-size:11px;font-weight:700;font-style:normal;padding:2px 8px;margin-left:6px;vertical-align:2px}
 .hc-q{text-align:right;white-space:nowrap}.hc-q strong{display:block;font-size:19px}.hc-q span{font-size:12.5px;font-weight:700;color:#1f2937}
 .hc-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:300;display:flex;align-items:flex-end;justify-content:center}
-body:has(.hc-bg) .asist-fab{visibility:hidden!important}   /* Clodi tapaba el cuadro */
+body:has(.hc-bg) .asist-fab,body:has(.hc-bg) .asist-pesta{visibility:hidden!important}   /* Clodi tapaba el cuadro */
 .hc-dlg{background:white;width:100%;max-width:480px;max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
 @media(min-width:560px){.hc-bg{align-items:center}.hc-dlg{border-radius:24px}}
 .hc-cab{display:flex;gap:13px;align-items:center}.hc-cab .hc-ft{width:84px;height:84px;flex:none}.hc-cab h3{margin:0;font-size:21px}.hc-cab p{margin:3px 0 0;font-size:14px;color:#1f2937}

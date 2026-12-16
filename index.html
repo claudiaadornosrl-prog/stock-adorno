@@ -174,7 +174,7 @@ window.ADORNO_ASISTENTE = (function () {
   //   no queda guardado: lo vuelve a pedir en cada apertura. Ninguna de las dos cosas se arregla desde la página. En iPhone y
   //   iPad el micrófono de Clodi abre el teclado para dictar con su 🎤 (el dictado de Apple, que anda bien y no pide permiso).
   const DICTA_TECLADO = /iPhone|iPad|iPod/.test(navigator.userAgent || '') || (/Macintosh/.test(navigator.userAgent || '') && 'ontouchend' in document);
-  let panel = null, hist = [], ocupado = false, rec = null, grabando = false;
+  let panel = null, fab = null, pesta = null, hist = [], ocupado = false, rec = null, grabando = false;
   const LS = { get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
   const siempreVoz = () => true;   // (28-oct, JP) Clodi siempre responde en voz alta; la voz no se elige (no hay selector)
   let vozLista = false;   // iPhone/Safari: la voz se habilita con un toque; se "despierta" con el primer toque en el panel
@@ -228,41 +228,41 @@ window.ADORNO_ASISTENTE = (function () {
     return '';
   }
   function pestanas() {
-    const els = [...document.querySelectorAll('#tabs > button, nav.tabs > button, .tabs > button, .nav-item[data-tab], .tabs .tab[data-tab]')];
+    const els = [...document.querySelectorAll('#tabs > button, nav.tabs > button, .tabs > button, .nav-item[data-tab], .tabs .tab[data-tab], .ab-tabs > button:not(.ab-fijo):not(.ab-hamb):not(.kebab-tabs-btn):not(.ab-manual):not(.ab-espejo)')];
     const out = [];
     els.forEach((el) => { const lb = limpiar(el.getAttribute('title') || (el.querySelector('.lb') && el.querySelector('.lb').textContent) || el.textContent); if (lb && !out.some((o) => o.lb === lb)) out.push({ lb, el }); });
     return out;
   }
   // (19-nov-2026, charla de Clodi) «llevame a…» entre módulos: el servidor manda ir_modulo {nombre, ruta, pestana?, llevar?}
-      function irUrl(m) {
-        if (!m || !/^\/[a-z0-9-]+\/$/.test(String(m.ruta || ''))) return '';
-        if (location.pathname.replace(/index\.html$/, '') === m.ruta) return '';   // ya está en ese módulo
-        return m.ruta + (m.pestana ? '#clodi-ir=' + encodeURIComponent(String(m.pestana).slice(0, 60)) : '');
-      }
-      // (19-nov-2026, 2ª vuelta) el módulo puede avisar que tiene algo sin guardar: window.ADORNO_ASISTENTE_SIN_GUARDAR = () => 'hay un ticket armado'
-      function sinGuardar() { try { const f = window.ADORNO_ASISTENTE_SIN_GUARDAR; const r = typeof f === 'function' ? f() : ''; return r ? (typeof r === 'string' ? r : 'hay algo sin guardar') : ''; } catch (_) { return ''; } }
-      function irModulo(m) {   // solo cuando pidió que la lleven: espera a que termine de hablar y va
-        const u = irUrl(m); if (!u || sinGuardar()) return; let n = 0;
-        const t = setInterval(() => { n++; let habla = false; try { habla = 'speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending); } catch (_) {} if ((n > 3 && !habla) || n > 60) { clearInterval(t); location.href = u; } }, 400);
-      }
-      function llegar() {   // al entrar desde el botón de Clodi: abre la pestaña que venía pedida (espera a que el módulo arme sus pestañas)
-        const m = /[#&]clodi-ir=([^&]+)/.exec(location.hash || ''); if (!m) return;
-        let q = ''; try { q = decodeURIComponent(m[1]).toLowerCase(); } catch (_) { return; }
-        try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
-        // (2ª vuelta) hay módulos que cargan permisos o datos después de dibujar las pestañas y el primer toque se pierde:
-        // se toca, se comprueba que quedó abierta y, si no, se vuelve a tocar (hasta 20 s)
-        const abierta = (el) => /(^|\s)(active|activa|on|act|sel|selected|current)(\s|$)/.test(el.className || '') || el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-current') === 'page';
-        let n = 0, toques = 0; const t = setInterval(() => {
-          if (++n > 40) { clearInterval(t); return; }
-          const ps = pestanas(); const p = ps.find((x) => x.lb.toLowerCase() === q) || ps.find((x) => x.lb.toLowerCase().includes(q) || q.includes(x.lb.toLowerCase()));
-          if (!p) return;
-          if (abierta(p.el)) { clearInterval(t); return; }
-          const seVe = ps.some((x) => abierta(x.el));   // ¿este módulo marca la pestaña abierta de una forma que se puede leer?
-          if (seVe || toques === 0 || n === 6 || n === 14) { toques++; irA(p.lb); }
-          if (!seVe && toques >= 3) clearInterval(t);
-        }, 500);
-      }
-      function irA(nombre) {
+  function irUrl(m) {
+    if (!m || !/^\/[a-z0-9-]+\/$/.test(String(m.ruta || ''))) return '';
+    if (location.pathname.replace(/index\.html$/, '') === m.ruta) return '';   // ya está en ese módulo
+    return m.ruta + (m.pestana ? '#clodi-ir=' + encodeURIComponent(String(m.pestana).slice(0, 60)) : '');
+  }
+  // (19-nov-2026, 2ª vuelta) el módulo puede avisar que tiene algo sin guardar: window.ADORNO_ASISTENTE_SIN_GUARDAR = () => 'hay un ticket armado'
+  function sinGuardar() { try { const f = window.ADORNO_ASISTENTE_SIN_GUARDAR; const r = typeof f === 'function' ? f() : ''; return r ? (typeof r === 'string' ? r : 'hay algo sin guardar') : ''; } catch (_) { return ''; } }
+  function irModulo(m) {   // solo cuando pidió que la lleven: espera a que termine de hablar y va
+    const u = irUrl(m); if (!u || sinGuardar()) return; let n = 0;
+    const t = setInterval(() => { n++; let habla = false; try { habla = 'speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending); } catch (_) {} if ((n > 3 && !habla) || n > 60) { clearInterval(t); location.href = u; } }, 400);
+  }
+  function llegar() {   // al entrar desde el botón de Clodi: abre la pestaña que venía pedida (espera a que el módulo arme sus pestañas)
+    const m = /[#&]clodi-ir=([^&]+)/.exec(location.hash || ''); if (!m) return;
+    let q = ''; try { q = decodeURIComponent(m[1]).toLowerCase(); } catch (_) { return; }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+    // (2ª vuelta) hay módulos que cargan permisos o datos después de dibujar las pestañas y el primer toque se pierde:
+    // se toca, se comprueba que quedó abierta y, si no, se vuelve a tocar (hasta 20 s)
+    const abierta = (el) => /(^|\s)(active|activa|on|act|sel|selected|current)(\s|$)/.test(el.className || '') || el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-current') === 'page';
+    let n = 0, toques = 0; const t = setInterval(() => {
+      if (++n > 40) { clearInterval(t); return; }
+      const ps = pestanas(); const p = ps.find((x) => x.lb.toLowerCase() === q) || ps.find((x) => x.lb.toLowerCase().includes(q) || q.includes(x.lb.toLowerCase()));
+      if (!p) return;
+      if (abierta(p.el)) { clearInterval(t); return; }
+      const seVe = ps.some((x) => abierta(x.el));   // ¿este módulo marca la pestaña abierta de una forma que se puede leer?
+      if (seVe || toques === 0 || n === 6 || n === 14) { toques++; irA(p.lb); }
+      if (!seVe && toques >= 3) clearInterval(t);
+    }, 500);
+  }
+  function irA(nombre) {
     const p = pestanas().find((x) => x.lb.toLowerCase() === String(nombre).toLowerCase());
     if (!p) return;
     try { p.el.click(); } catch (_) {}
@@ -273,6 +273,7 @@ window.ADORNO_ASISTENTE = (function () {
     chispa: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17l.7 2.3L22 20l-2.3.7L19 23l-.7-2.3L16 20l2.3-.7z"/></svg>',
     mic: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>',
     enviar: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>',
+    ocultar: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.1 10.1 0 0 1 12 20c-7 0-10-8-10-8a18 18 0 0 1 4.06-5.94M9.9 4.24A9 9 0 0 1 12 4c7 0 10 8 10 8a18 18 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24M2 2l20 20"/></svg>',
     cerrar: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
     voz: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14"/></svg>',
   };
@@ -294,6 +295,12 @@ window.ADORNO_ASISTENTE = (function () {
   .clodi.piensa .clodi-cabeza{transform:rotate(-5deg) translateX(-2%)}
   @media (prefers-reduced-motion:reduce){.clodi .clodi-cabeza{transition:none}}   /* sin gestos de cabeza; parpadeo y boca siguen */
   .asist-fab:hover{transform:translateY(-3px)} .asist-fab[hidden]{display:none}
+  /* (16-dic-2026, JP) Clodi oculta: queda una pestañita en el borde derecho para volver a mostrarla */
+  .asist-pesta{position:fixed;right:0;bottom:110px;z-index:9000;width:20px;height:56px;padding:0 0 0 3px;border:0;border-radius:16px 0 0 16px;background:var(--accent,#d97757);opacity:.35;cursor:pointer;display:flex;align-items:center;justify-content:flex-start;overflow:hidden;box-shadow:-2px 2px 8px rgba(0,0,0,.18);transition:width .15s,opacity .15s}
+  .asist-pesta:hover,.asist-pesta:focus-visible{width:44px;opacity:1;outline:none} .asist-pesta[hidden]{display:none}
+  .asist-pesta .clodi{width:34px;height:34px;flex:none;border-radius:50%;background:#fff}
+  .asist-pesta.asist-aviso{opacity:1;animation:asistPesta 1.2s ease-in-out infinite} @keyframes asistPesta{50%{width:34px}}
+  @media (hover:none){.asist-pesta{width:26px;opacity:.6}}
   .asist-panel{position:fixed;right:18px;bottom:80px;z-index:9001;width:min(380px,calc(100vw - 36px));max-height:min(70vh,560px);display:flex;flex-direction:column;background:var(--surface,#fff);color:var(--text,#1a1a1a);border:0.5px solid var(--border,#d3d1c7);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.18);font-family:inherit;font-size:14px}
   .asist-panel[hidden]{display:none}
   .asist-head{display:flex;align-items:center;gap:8px;padding:10px 12px 8px;border-bottom:0.5px solid var(--border,#d3d1c7)}
@@ -315,6 +322,10 @@ window.ADORNO_ASISTENTE = (function () {
   .asist-bts{display:flex;gap:8px;margin-top:9px} .asist-bt{border:0;border-radius:999px;padding:7px 16px;font:inherit;font-weight:600;cursor:pointer}
   .asist-bt.si{background:var(--accent,#d97757);color:#fff} .asist-bt.no{background:transparent;color:var(--muted,#5f5e5a);border:0.5px solid var(--border,#d3d1c7)}
   .asist-bt:disabled{opacity:.6;cursor:default} a.asist-bt{text-decoration:none;display:inline-block} .asist-fin{margin-top:8px;font-size:13px} .asist-fin.ok{color:#166534} .asist-fin.mal{color:#991b1b}
+  .asist-lst{align-self:stretch;background:var(--bg,#fafaf9);border:0.5px solid var(--border,#d3d1c7);border-radius:12px;padding:9px 10px} .asist-lst b.t{display:block;font-size:13px;margin-bottom:6px}
+  .asist-lst .tw{overflow-x:auto;max-height:190px;overflow-y:auto;border-radius:8px} .asist-lst table{border-collapse:collapse;font-size:11.5px;width:100%} .asist-lst th{position:sticky;top:0;background:var(--surface,#fff);text-align:left;font-weight:600;padding:4px 6px;white-space:nowrap}
+  .asist-lst td{padding:3px 6px;white-space:nowrap;border-top:0.5px solid var(--border,#e7e5e0)} .asist-lst td.n,.asist-lst th.n{text-align:right} .asist-lst tr:nth-child(even) td{background:rgba(0,0,0,.025)}
+  .asist-lst .nt{font-size:11.5px;color:var(--muted,#5f5e5a);margin-top:6px} .asist-lst .asist-bts{flex-wrap:wrap} .asist-lst .asist-bt{padding:6px 13px;font-size:13px}
   .asist-resalta{outline:3px solid var(--accent,#d97757)!important;outline-offset:2px;border-radius:8px;transition:outline-color 1.2s}
   @media (max-width:600px){.asist-panel{right:calc(8px + env(safe-area-inset-right,0px));left:calc(8px + env(safe-area-inset-left,0px));width:auto;bottom:calc(92px + env(safe-area-inset-bottom,0px));max-height:66vh;max-height:66dvh}}
   /* (28-oct, JP) en celular y tablet: cara redonda flotante, despegada del borde (en iPhone la barra de Safari se achica abajo y tapaba el busto) */
@@ -329,10 +340,12 @@ window.ADORNO_ASISTENTE = (function () {
       .asist-tip { margin: 0 12px 8px; padding: 9px 12px; border-radius: 16px; font-size: 12.5px; line-height: 1.4; background: color-mix(in srgb, #A8863F 16%, #fff); color: #4a3a22; }
       .asist-tip small { display: block; margin-top: 3px; font-size: 11px; opacity: .8; }`;
     document.head.appendChild(st);
-    const fab = document.createElement('button'); fab.className = 'asist-fab'; fab.title = 'Clodi: preguntale cómo hacer algo (escribiendo o por voz)'; fab.setAttribute('aria-label', 'Abrir Clodi'); fab.innerHTML = CLODI('busto') + CLODI('cara'); fab.onclick = () => abrir();
+    fab = document.createElement('button'); fab.className = 'asist-fab'; fab.title = 'Clodi: preguntale cómo hacer algo (escribiendo o por voz)'; fab.setAttribute('aria-label', 'Abrir Clodi'); fab.innerHTML = CLODI('busto') + CLODI('cara'); fab.onclick = () => abrir();
+    pesta = document.createElement('button'); pesta.className = 'asist-pesta'; pesta.hidden = true; pesta.title = 'Mostrar a Clodi'; pesta.setAttribute('aria-label', 'Mostrar a Clodi'); pesta.innerHTML = CLODI('cara'); pesta.onclick = () => mostrar();
     panel = document.createElement('div'); panel.className = 'asist-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Clodi');
     panel.innerHTML = `
       <div class="asist-head"><span class="asist-av">${CLODI('cara')}</span><span class="asist-tit"><b>Clodi</b><span class="asist-sub">${esc(modulo())} · preguntame cómo hacer algo</span></span>
+        <button class="asist-ib" title="Ocultar a Clodi (vuelve con la pestañita del borde derecho)" aria-label="Ocultar a Clodi" data-a="ocultar">${ICO.ocultar}</button>
         <button class="asist-ib" title="Cerrar (Esc)" data-a="cerrar">${ICO.cerrar}</button></div>
       <div class="asist-log"><div class="asist-vacio">¡Hola! Soy <b>Clodi</b>. Escribime tu pregunta, o ${DICTA_TECLADO ? 'tocá el micrófono y dictámela con el 🎤 del teclado' : 'mantené apretado el micrófono mientras hablás y soltalo para mandarla'}, por ejemplo: <b>"¿cómo cargo un pedido?"</b> o <b>"¿dónde veo mis vacaciones?"</b>.<br>Te explico los pasos con el manual de este módulo${SR || DICTA_TECLADO ? '' : '<br><br>(este navegador no tiene dictado por voz: escribí la pregunta)'}.</div></div>
       <div class="asist-in">
@@ -340,10 +353,11 @@ window.ADORNO_ASISTENTE = (function () {
         ${SR || DICTA_TECLADO ? `<button class="asist-ib asist-mic" title="${DICTA_TECLADO ? 'Dictar con el micrófono del teclado' : 'Mantené apretado para hablar; al soltar, se manda'}" aria-label="${DICTA_TECLADO ? 'Dictar con el micrófono del teclado' : 'Mantené apretado para hablar'}" style="touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none">${ICO.mic}</button>` : ''}
         <button class="asist-ib asist-env" title="Enviar (Enter)" data-a="enviar">${ICO.enviar}</button>
       </div>`;
-    document.body.appendChild(fab); document.body.appendChild(panel); vivir();
+    document.body.appendChild(fab); document.body.appendChild(pesta); document.body.appendChild(panel); vivir();
+    if (LS.get('clodi_oculta') === '1') { fab.hidden = true; pesta.hidden = false; }
     const ta = panel.querySelector('textarea');
     panel.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
-      if (a === 'cerrar') cerrar(); else if (a === 'enviar') enviar(dictando); else if (a === 'leer') leer(b.dataset.t);
+      if (a === 'cerrar') cerrar(); else if (a === 'ocultar') ocultar(); else if (a === 'enviar') enviar(dictando); else if (a === 'leer') leer(b.dataset.t);
       });
     // (hub v158, 18-nov-2026, JP: «en el iPhone le permití el micrófono, le hablo y no escribe nada») el toque que despierta la
     //   voz de Clodi no va en el micrófono (en el iPhone, la voz y el dictado se pisan el audio)
@@ -371,6 +385,9 @@ window.ADORNO_ASISTENTE = (function () {
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel && !panel.hidden) cerrar(); });
   }
   function abrir() { armar(); panel.hidden = false; panel.querySelector('.asist-head .asist-sub').textContent = modulo() + ' · preguntame cómo hacer algo'; if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => panel.querySelector('textarea').focus(), 50); }
+  // (16-dic-2026, JP) ocultar / mostrar: cada persona en su equipo; queda guardado al cambiar de módulo
+  function ocultar() { armar(); cerrar(); fab.hidden = true; pesta.hidden = false; pesta.classList.remove('asist-aviso'); LS.set('clodi_oculta', '1'); }
+  function mostrar() { armar(); fab.hidden = false; pesta.hidden = true; pesta.classList.remove('asist-aviso'); LS.set('clodi_oculta', '0'); }
   function cerrar() { if (!panel) return; panel.hidden = true; micHeld = false; if (grabando && rec) { try { rec.stop(); } catch (_) {} } try { speechSynthesis.cancel(); } catch (_) {} hablar(false); }
 
   // (15-nov-2026, JP: "tocás el botón, le hablás y se corta en cualquier momento… que tengas que dejar el dedo apoyado y
@@ -525,6 +542,7 @@ window.ADORNO_ASISTENTE = (function () {
     speechSynthesis.speak(u); } catch (_) { hablar(false); } }
 
   function log(tipo, texto) {
+    if (pesta && !pesta.hidden && panel.hidden && tipo !== 'yo') pesta.classList.add('asist-aviso');   // oculta: la pestañita avisa
     const l = panel.querySelector('.asist-log'); const v = l.querySelector('.asist-vacio'); if (v) v.remove();
     const d = document.createElement('div');
     if (tipo === 'q') { d.className = 'asist-q'; d.textContent = texto; }
@@ -533,6 +551,73 @@ window.ADORNO_ASISTENTE = (function () {
     else { d.className = 'asist-fila'; d.innerHTML = `<span class="asist-av">${CLODI('cara')}</span><div class="asist-a"></div>`; d.lastChild.innerHTML = esc(texto.respuesta) + (texto.pestana ? `<br><i>→ pestaña <b>${esc(texto.pestana)}</b></i>` : '') + (irUrl(texto.ir_modulo) ? `<div class="asist-bts"><a class="asist-bt si asist-ir" href="${esc(irUrl(texto.ir_modulo))}">Ir a ${esc(texto.ir_modulo.nombre || 'ese módulo')} →</a></div>` : '') + ('speechSynthesis' in window ? ` <button class="asist-ib" title="Escuchar la respuesta" data-a="leer" data-t="${esc(texto.respuesta)}">${ICO.voz}</button>` : ''); }
     { const ir = d.querySelector && d.querySelector('a.asist-ir'); if (ir) ir.addEventListener('click', (ev) => { const sg = sinGuardar(); if (sg && !window.confirm('Ojo: ' + sg + '. Si salís ahora, se pierde. ¿Salgo igual?')) ev.preventDefault(); }); }
     l.appendChild(d); l.scrollTop = l.scrollHeight; return d;
+  }
+  // (24-nov-2026, charla de Clodi) listados a pedido: la Edge manda listado {titulo, columnas:[{clave,titulo,tipo}], filas, notas, formato}
+  function lstValor(c, v, crudo) {
+    if (v === null || v === undefined || v === '') return '';
+    if (c.tipo === 'plata') { const n = Number(v); return crudo ? n : '$ ' + Math.round(n).toLocaleString('es-AR'); }
+    if (c.tipo === 'numero') { const n = Number(v); return crudo ? n : n.toLocaleString('es-AR'); }
+    return String(v);
+  }
+  function lstTotales(L) {   // fila de totales para las columnas de plata y número (sin «Días con venta»)
+    const sum = L.columnas.some((c) => c.tipo === 'plata'); if (!sum || L.filas.length < 2) return null;
+    const t = {}; let primera = true;
+    for (const c of L.columnas) {
+      if ((c.tipo === 'plata' || c.tipo === 'numero') && c.clave !== 'dias' && c.clave !== 'ticket_promedio') t[c.clave] = L.filas.reduce((s, f) => s + (Number(f[c.clave]) || 0), 0);
+      else if (primera && c.tipo === 'texto') { t[c.clave] = L.recortado ? 'Total de los renglones' : 'Total'; primera = false; }
+    }
+    return t;
+  }
+  function lstTabla(L, hasta, conTotal) {
+    const n = (c) => (c.tipo === 'plata' || c.tipo === 'numero') ? ' class="n"' : '';
+    const filas = (hasta ? L.filas.slice(0, hasta) : L.filas).map((f) => '<tr>' + L.columnas.map((c) => `<td${n(c)}>${esc(lstValor(c, f[c.clave]))}</td>`).join('') + '</tr>').join('');
+    const t = conTotal ? lstTotales(L) : null;
+    const pie = t ? '<tr class="tot">' + L.columnas.map((c) => `<td${n(c)}><b>${esc(lstValor(c, t[c.clave]))}</b></td>`).join('') + '</tr>' : '';
+    return `<table><thead><tr>${L.columnas.map((c) => `<th${n(c)}>${esc(c.titulo)}</th>`).join('')}</tr></thead><tbody>${filas}${pie}</tbody></table>`;
+  }
+  function lstArchivo(L) { return (L.titulo || 'Listado').replace(/[\\/:*?"<>|·]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90); }
+  function lstVentana(L, imprimir) {   // tabla completa en otra ventana; con imprimir abre el cuadro para «Guardar como PDF»
+    const w = window.open('', '_blank'); if (!w) { log('err', 'El navegador bloqueó la ventana: permití las ventanas emergentes para este sitio.'); return; }
+    const hoy = new Date().toLocaleDateString('es-AR');
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(lstArchivo(L))}</title><style>
+      body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#1a1a1a;margin:24px;background:#fff} h1{font-size:18px;margin:0 0 2px} .s{color:#5f5e5a;font-size:12px;margin-bottom:14px}
+      table{border-collapse:collapse;font-size:12px;width:100%} th{background:#f1efe8;text-align:left;padding:6px 8px;position:sticky;top:0} td{padding:5px 8px;border-top:1px solid #e7e5e0}
+      .n{text-align:right;white-space:nowrap} tr:nth-child(even) td{background:#fafaf9} tr.tot td{border-top:2px solid #1a1a1a;background:#fff} .nt{margin-top:12px;font-size:11.5px;color:#5f5e5a}
+      @media print{body{margin:10mm} th{position:static} .np{display:none}} .np{margin-bottom:14px} .np button{border:0;border-radius:999px;padding:7px 16px;background:#d97757;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+      </style></head><body><div class="np"><button onclick="print()">Imprimir o guardar como PDF</button></div><h1>${esc(L.titulo || 'Listado')}</h1><div class="s">Claudia Adorno · armado por Clodi el ${hoy} · ${L.filas.length} renglones</div>
+      ${lstTabla(L, 0, true)}${(L.notas || []).length ? '<div class="nt">' + L.notas.map(esc).join('<br>') + '</div>' : ''}</body></html>`);
+    w.document.close(); if (imprimir) setTimeout(() => { try { w.focus(); w.print(); } catch (_) {} }, 400);
+  }
+  let _xlsx = null;
+  function lstSheetJS() {   // se carga solo la primera vez que alguien baja un Excel
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (!_xlsx) _xlsx = new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.integrity = 'sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA=='; s.crossOrigin = 'anonymous'; s.onload = () => window.XLSX ? ok(window.XLSX) : mal(new Error('sin XLSX')); s.onerror = () => { _xlsx = null; mal(new Error('no cargó')); }; document.head.appendChild(s); });
+    return _xlsx;
+  }
+  function lstBajar(nombre, blob) { const a = document.createElement('a'); a.href = URL_.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL_.revokeObjectURL(a.href); a.remove(); }, 1500); }
+  const URL_ = window.URL;
+  async function lstExcel(L) {
+    const t = lstTotales(L);
+    const aoa = [[L.titulo || 'Listado'], [], L.columnas.map((c) => c.titulo), ...L.filas.map((f) => L.columnas.map((c) => lstValor(c, f[c.clave], true))), ...(t ? [L.columnas.map((c) => lstValor(c, t[c.clave], true))] : [])];
+    try {
+      const X = await lstSheetJS(); const ws = X.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = L.columnas.map((c, i) => ({ wch: Math.min(48, Math.max(c.titulo.length, ...L.filas.slice(0, 200).map((f) => String(lstValor(c, f[c.clave])).length)) + 2) }));
+      L.columnas.forEach((c, i) => { if (c.tipo !== 'plata') return; for (let r = 3; r < aoa.length; r++) { const k = X.utils.encode_cell({ r, c: i }); if (ws[k] && typeof ws[k].v === 'number') ws[k].z = '"$" #,##0'; } });
+      const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Listado'); X.writeFile(wb, lstArchivo(L) + '.xlsx');
+    } catch (_) {   // sin internet para la librería: CSV que Excel abre igual (punto y coma, con BOM)
+      const csv = aoa.map((r) => r.map((v) => { let s = String(v ?? ''); if (typeof v === 'string' && /^[=+\-@]/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\r\n');
+      lstBajar(lstArchivo(L) + '.csv', new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    }
+  }
+  function mostrarListado(L) {
+    if (!L || !Array.isArray(L.columnas) || !Array.isArray(L.filas)) return;
+    const l = panel.querySelector('.asist-log'), d = document.createElement('div'); d.className = 'asist-lst';
+    const vacio = !L.filas.length;
+    d.innerHTML = `<b class="t">${esc(L.titulo || 'Listado')}</b>` + (vacio ? '<div class="nt">No hay renglones para mostrar.</div>' : `<div class="tw">${lstTabla(L, 8, false).replace('<table>', '<table data-tt="no">')}</div>`)
+      + `<div class="nt">${vacio ? '' : L.filas.length + ' renglones' + (L.filas.length > 8 ? ' (acá van los primeros 8)' : '') + '. '}${(L.notas || []).map(esc).join(' ')}</div>`
+      + (vacio ? '' : `<div class="asist-bts"><button class="asist-bt si" data-l="ver">Ver completo</button><button class="asist-bt si" data-l="xls">Excel</button><button class="asist-bt si" data-l="pdf">PDF</button></div>`);
+    d.addEventListener('click', (ev) => { const b = ev.target.closest('[data-l]'); if (!b) return; const a = b.dataset.l; if (a === 'ver') lstVentana(L, false); else if (a === 'pdf') lstVentana(L, true); else lstExcel(L); });
+    l.appendChild(d); l.scrollTop = l.scrollHeight;
   }
   async function prepararAccion(acc, porVoz) {   // completa el formulario del módulo; se envía SOLO con el botón Enviar
     const def = acciones().find((x) => x.nombre === acc.nombre);
@@ -571,16 +656,17 @@ window.ADORNO_ASISTENTE = (function () {
       if (!r.ok || !j.ok) throw new Error(j.error || ('Error ' + r.status));
       if (j.ir_modulo && j.ir_modulo.llevar && !j.accion && irUrl(j.ir_modulo)) { const sg = sinGuardar(); if (sg) { j.ir_modulo.llevar = false; j.respuesta = 'No te llevo todavía porque ' + sg + '. Cuando termines, tocá el botón para ir a ' + (j.ir_modulo.nombre || 'ese módulo') + '.'; } }
       hist.push({ q, a: j.respuesta }); log('a', j);
+      if (j.listado) mostrarListado(j.listado);
       if (j.pestana && !j.accion) irA(j.pestana);
-          if (j.ir_modulo && j.ir_modulo.llevar && !j.accion) irModulo(j.ir_modulo);
+      if (j.ir_modulo && j.ir_modulo.llevar && !j.accion) irModulo(j.ir_modulo);
       if (porVoz || siempreVoz()) leer(j.respuesta);
       if (j.accion) await prepararAccion(j.accion, porVoz);
     } catch (e) { w.remove(); log('err', e.message || String(e)); }
     finally { ocupado = false; ta.focus(); }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', armar); else armar();
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', llegar); else llegar();
-  return { abrir, cerrar, preguntar: (q) => { abrir(); panel.querySelector('textarea').value = q; enviar(false); },
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', llegar); else llegar();
+  return { abrir, cerrar, ocultar, mostrar, preguntar: (q) => { abrir(); panel.querySelector('textarea').value = q; enviar(false); },
     // para soporte: qué voz y ajustes usa Clodi en este equipo
     decir: (t) => { armar(); leer(String(t || '')); },   // para probar la voz y la boca
     vozElegida: () => { const v = voz(); return { plataforma: plataforma(), voz: v ? v.name : null, idioma: v ? v.lang : null, ...AJUSTES[plataforma()] }; } };
@@ -3656,8 +3742,8 @@ mostrarVacio();
   }, true);
 })();
 </script>
-<script src="manual.js?v=31"></script>
-<script src="hoja.js?v=3"></script><script src="hoja_contar.js?v=1"></script><!-- (16-dic-2026) 📋 hoja de trabajo: controlar los remitos de Familia -->
+<script src="manual.js?v=32"></script>
+<script src="hoja.js?v=3"></script><script src="hoja_contar.js?v=2"></script><!-- (16-dic-2026) 📋 hoja de trabajo: controlar los remitos de Familia -->
 <script src="inventario.js?v=5"></script>
 <script>
 // (24-ago) Blindaje iOS: re-suscripcion automatica de push (ver regla en
