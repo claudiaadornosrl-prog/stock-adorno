@@ -709,7 +709,12 @@ body { margin: 0; font-family: 'URW Gothic', -apple-system, BlinkMacSystemFont, 
   cursor: pointer; user-select: none; background: white; color: var(--muted); }
 .chip-toggle.on { border-color: var(--primary); color: var(--primary); background: var(--primary-claro); font-weight: 600; }
 
-#resultados { padding: 12px 16px 40px; max-width: 640px; margin: 0 auto; }
+/* (16-dic-2026, JP: «que siempre la tabla se adapte al tamaño de la pantalla, que no me queden espacios vacíos en los costados»)
+   la vista tabla y las listas van a todo el ancho; las tarjetas del buscador se acomodan en columnas */
+#resultados { padding: 12px 16px 40px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 12px; align-items: start; }
+#resultados > :not(.card) { grid-column: 1 / -1; min-width: 0; }
+#resultados > .card { margin-bottom: 0; min-width: 0; }
+table.tt-anchos { min-width: 100%; }
 .card { background: var(--card); border-radius: 12px; box-shadow: var(--shadow);
   padding: 14px; margin-bottom: 12px; }
 .card-top { display: flex; align-items: flex-start; gap: 10px; }
@@ -810,7 +815,7 @@ body { margin: 0; font-family: 'URW Gothic', -apple-system, BlinkMacSystemFont, 
 .thumb.nofoto { display: flex; align-items: center; justify-content: center;
   border: 2px dashed #f59e0b; background: #fffbeb; cursor: pointer; font-size: 34px; }
 .thumb.nofoto:hover { background: #fef3c7; }
-#view-espalma { padding: 14px 16px 40px; max-width: 760px; margin: 0 auto; }
+#view-espalma { padding: 14px 16px 40px; }
 .esp-wrap { overflow-x: auto; border-radius: 12px; box-shadow: var(--shadow); }
 .esp-tabla { width: 100%; border-collapse: collapse; background: white; font-size: 13px; }
 .esp-tabla th { background: var(--primary); color: white; padding: 10px 9px; text-align: left;
@@ -928,8 +933,8 @@ tr.drag-over { border-top: 3px solid var(--primary); }
 </header>
 <script src="/hub/banner.js?v=10"></script><!-- (16-nov) v7: «Ver como» de JP, solo lectura · v8: carteles de error con ✕ · v10: si la cámara la tiene el fichador, le pide que la suelte -->
 
-<div id="view-redis" style="display:none;padding:12px;max-width:760px;margin:0 auto;"></div>
-<div id="view-traslados" style="display:none;padding:12px;max-width:760px;margin:0 auto;"></div>
+<div id="view-redis" style="display:none;padding:12px 16px;"></div>
+<div id="view-traslados" style="display:none;padding:12px 16px;"></div>
 <div id="view-inventario" style="display:none;padding:12px;max-width:760px;margin:0 auto;"></div>
 
 <div id="view-stock">
@@ -3640,7 +3645,7 @@ mostrarVacio();
   }, true);
 })();
 </script>
-<script src="manual.js?v=27"></script>
+<script src="manual.js?v=28"></script>
 <script src="inventario.js?v=5"></script>
 <script>
 // (24-ago) Blindaje iOS: re-suscripcion automatica de push (ver regla en

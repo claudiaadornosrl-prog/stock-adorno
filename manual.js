@@ -198,7 +198,7 @@ function _manualSecciones() {
       desc: 'El botón ⋮ al lado del buscador agrupa los ajustes.',
       pasos: [
         '🔔 Notificaciones: activalas para enterarte de traslados y avisos. En iPhone requiere la app instalada en pantalla de inicio. Si el teléfono las apaga solo (maña de iOS), la app las reactiva automáticamente al abrirla.',
-        '🎯 Solo resultado exacto / 🚫 Ocultar sin stock / 📋 Vista tabla: filtros de búsqueda a gusto.',
+        '🎯 Solo resultado exacto / 🚫 Ocultar sin stock / 📋 Vista tabla: filtros de búsqueda a gusto. La vista tabla y las Listas ocupan todo el ancho de la pantalla; en la computadora, las tarjetas de los artículos se acomodan en varias columnas.',
         '🔜 Por llegar del mayorista: lo que la web del mayorista marca como Próximamente o con fecha estimada de arribo.',
         '🔒 Comprometido: lo señado y lo guardado en los tres locales, que está pero no está disponible.',
         '📝 Pedidos de corrección: lo que tu local le pidió corregir a Oficina y lo que contestó.',
