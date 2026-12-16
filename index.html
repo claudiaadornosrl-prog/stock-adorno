@@ -815,10 +815,17 @@ body { margin: 0; font-family: 'URW Gothic', -apple-system, BlinkMacSystemFont, 
   font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
 .esp-tabla td { padding: 10px 9px; border-top: 1px solid var(--border); vertical-align: top; }
 .esp-modelo { font-weight: 700; }
-.drag-h { cursor: grab; color: #cbd5e1; font-size: 17px; padding: 0 2px; touch-action: none;
+.drag-h { cursor: grab; color: #94a3b8; font-size: 19px; padding: 8px 10px !important; width: 34px; text-align: center; touch-action: none;
   user-select: none; -webkit-user-select: none; }
 .drag-h:active { cursor: grabbing; }
 tr.dragging { opacity: 0.45; background: #e8f0fe !important; }
+/* (16-dic) la fila levantada sigue al mouse; en la tabla queda el hueco punteado */
+.esp-fantasma { position: fixed; z-index: 500; pointer-events: none; margin: 0; border-radius: 12px; overflow: hidden;
+  box-shadow: 0 18px 40px rgba(15,23,42,.35); transform: scale(1.02) rotate(-0.4deg); opacity: .97; }
+.esp-fantasma td { border-top: 0 !important; background: #e8f0fe !important; }
+tr.esp-hueco > td { visibility: hidden; }
+tr.esp-hueco { background: #f1f5f9 !important; outline: 2px dashed var(--primary); outline-offset: -3px; }
+body.esp-arrastrando, body.esp-arrastrando * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
 tr.drag-over { border-top: 3px solid var(--primary); }
 .esp-nota { font-size: 11px; color: var(--muted); }
 .esp-precio { font-weight: 800; color: var(--primary); white-space: nowrap; }
@@ -1713,68 +1720,101 @@ async function crearDesdeSugerencia(i) {
   } catch (e) { toast('No pude crear: ' + (e.message || e)); }
 }
 
-// ── Reordenar filas arrastrando (funciona con mouse y con el dedo) ──
-let dragRow = null, dragTbody = null, espOrdenRender = '';
+// ── Reordenar filas arrastrando (mouse y dedo) ──
+// (16-dic-2026, JP: «no funciona muy bien arrastrar… que cuando la tenga agarrada salga para arriba y se mueva con el
+// mouse») La fila se levanta: una copia flotante con sombra sigue al puntero y en la tabla queda el hueco punteado donde
+// va a caer. Cerca del borde de arriba o de abajo la pantalla se desplaza sola, para listas largas como Toallas.
+let dragTbody = null, espOrdenRender = '', espDrag = null;
 
 function initDragListas() {
   const tbody = document.querySelector('#esp-contenido tbody');
   if (!tbody || !veoEn('stock.listas_ordenar', miLocalStock)) return;   // (14-nov) Hub
   dragTbody = tbody;
   espOrdenRender = [...tbody.querySelectorAll('tr')].map(tr => tr.dataset.id).join(',');
-  tbody.querySelectorAll('.drag-h').forEach(h => {
-    h.addEventListener('pointerdown', ev => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      // (19-nov) tablas tipo Excel: si está ordenada por una columna o filtrada, arrastrar guardaría ese orden
-      const filasAhora = [...dragTbody.querySelectorAll('tr')];
-      if (filasAhora.some(tr => tr.offsetParent === null) || filasAhora.map(tr => tr.dataset.id).join(',') !== espOrdenRender) {
-        toast('Para ordenar a mano, primero sacá los filtros y dejá la tabla como venía (tocá el título de la columna hasta que vuelva).');
-        return;
+  tbody.querySelectorAll('.drag-h').forEach(h => h.addEventListener('pointerdown', ev => espDragInicio(ev, h)));
+}
+function espScrollPadre(el) {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
+}
+function espDragInicio(ev, h) {
+  if (espDrag || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+  ev.preventDefault(); ev.stopPropagation();
+  // (19-nov) tablas tipo Excel: si está ordenada por una columna o filtrada, arrastrar guardaría ese orden
+  const filasAhora = [...dragTbody.querySelectorAll('tr')];
+  if (filasAhora.some(tr => tr.offsetParent === null) || filasAhora.map(tr => tr.dataset.id).join(',') !== espOrdenRender) {
+    toast('Para ordenar a mano, primero sacá los filtros y dejá la tabla como venía (tocá el título de la columna hasta que vuelva).');
+    return;
+  }
+  const row = h.closest('tr'), tabla = row.closest('table'), r = row.getBoundingClientRect();
+  const g = document.createElement('table');
+  g.className = tabla.className + ' esp-fantasma';
+  g.style.width = r.width + 'px'; g.style.left = r.left + 'px'; g.style.top = r.top + 'px';
+  const tb = document.createElement('tbody'), copia = row.cloneNode(true);
+  [...row.cells].forEach((c, i) => { if (copia.cells[i]) copia.cells[i].style.width = c.getBoundingClientRect().width + 'px'; });
+  copia.removeAttribute('onclick'); tb.appendChild(copia); g.appendChild(tb); document.body.appendChild(g);
+  row.classList.add('esp-hueco');
+  document.body.classList.add('esp-arrastrando');
+  espDrag = { row, g, dx: ev.clientX - r.left, dy: ev.clientY - r.top, x: ev.clientX, y: ev.clientY, sc: espScrollPadre(tabla), raf: 0 };
+  window.addEventListener('pointermove', espDragMover, { passive: false });
+  window.addEventListener('pointerup', espDragFin);
+  window.addEventListener('pointercancel', espDragFin);
+  espDrag.raf = requestAnimationFrame(espDragPaso);
+}
+function espDragMover(ev) { if (!espDrag) return; ev.preventDefault(); espDrag.x = ev.clientX; espDrag.y = ev.clientY; }
+function espDragPaso() {
+  const d = espDrag; if (!d) return;
+  d.g.style.left = (d.x - d.dx) + 'px'; d.g.style.top = (d.y - d.dy) + 'px';
+  // desplazar solo cerca de los bordes (arriba deja lugar para la barra del módulo)
+  const arriba = 110, abajo = window.innerHeight - 70;
+  let v = 0;
+  if (d.y < arriba) v = -Math.min(24, Math.ceil((arriba - d.y) / 3));
+  else if (d.y > abajo) v = Math.min(24, Math.ceil((d.y - abajo) / 3));
+  if (v) { if (d.sc) d.sc.scrollTop += v; else window.scrollBy(0, v); }
+  // el hueco va donde está el centro de la fila levantada
+  const cy = d.y - d.dy + d.g.offsetHeight / 2;
+  const filas = [...dragTbody.querySelectorAll('tr')].filter(f => f !== d.row);
+  if (filas.length) {
+    const pri = filas[0].getBoundingClientRect(), ult = filas[filas.length - 1].getBoundingClientRect();
+    if (cy < pri.top + pri.height / 2) { if (dragTbody.firstElementChild !== d.row) dragTbody.insertBefore(d.row, filas[0]); }
+    else if (cy > ult.top + ult.height / 2) { if (dragTbody.lastElementChild !== d.row) dragTbody.appendChild(d.row); }
+    else for (let i = 0; i < filas.length - 1; i++) {
+      const a = filas[i].getBoundingClientRect(), b = filas[i + 1].getBoundingClientRect();
+      if (cy >= a.top + a.height / 2 && cy <= b.top + b.height / 2) {
+        if (d.row.previousElementSibling !== filas[i]) dragTbody.insertBefore(d.row, filas[i + 1]);
+        break;
       }
-      dragRow = h.closest('tr');
-      dragRow.classList.add('dragging');
-      h.setPointerCapture(ev.pointerId);
-    });
-    h.addEventListener('pointermove', ev => {
-      if (!dragRow) return;
-      ev.preventDefault();
-      const y = ev.clientY;
-      const filas = [...dragTbody.querySelectorAll('tr')];
-      for (const f of filas) {
-        if (f === dragRow) continue;
-        const r = f.getBoundingClientRect();
-        if (y > r.top && y < r.bottom) {
-          const medio = r.top + r.height / 2;
-          if (y < medio) dragTbody.insertBefore(dragRow, f);
-          else dragTbody.insertBefore(dragRow, f.nextSibling);
-          break;
-        }
-      }
-    });
-    const soltar = async ev => {
-      if (!dragRow) return;
-      dragRow.classList.remove('dragging');
-      dragRow = null;
-      const ids = [...dragTbody.querySelectorAll('tr')]
-        .map(tr => parseInt(tr.dataset.id)).filter(Boolean);
-      if (!ids.length) return;
-      // si no se anotó quién (cerró la ventana), la lista vuelve al orden guardado
-      const reg = await registrarQuien('stock.listas_ordenar', { lista: listaCat, local: miLocalStock }, miLocalStock);
-      if (!reg) { renderEspalma(); return; }
-      try {
-        const { error } = await reg.db.rpc('espalma_reordenar_local', { p_local: miLocalStock, p_ids: ids });
-        if (error) throw error;
-        ids.forEach((id, i) => {
-          const m = espCache.find(x => x.id === id);
-          if (m) m.orden_local = i + 1;
-        });
-        espOrdenRender = [...dragTbody.querySelectorAll('tr')].map(tr => tr.dataset.id).join(',');
-        toast('✓ Orden guardado para ' + (miLocalStock === 'oficina' ? 'Oficina' : miLocalStock.charAt(0).toUpperCase() + miLocalStock.slice(1)));
-      } catch (e) { toast('No pude guardar el orden: ' + (e.message || e)); }
-    };
-    h.addEventListener('pointerup', soltar);
-    h.addEventListener('pointercancel', soltar);
-  });
+    }
+  }
+  d.raf = requestAnimationFrame(espDragPaso);
+}
+async function espDragFin() {
+  const d = espDrag; if (!d) return;
+  espDrag = null;
+  cancelAnimationFrame(d.raf);
+  window.removeEventListener('pointermove', espDragMover);
+  window.removeEventListener('pointerup', espDragFin);
+  window.removeEventListener('pointercancel', espDragFin);
+  d.g.remove(); d.row.classList.remove('esp-hueco'); document.body.classList.remove('esp-arrastrando');
+  // que no se abra el stock por color con el clic de soltar
+  const tragar = e => { e.stopPropagation(); e.preventDefault(); };
+  window.addEventListener('click', tragar, true); setTimeout(() => window.removeEventListener('click', tragar, true), 0);
+  const orden = [...dragTbody.querySelectorAll('tr')].map(tr => tr.dataset.id).join(',');
+  if (orden === espOrdenRender) return;   // la soltó en el mismo lugar
+  const ids = orden.split(',').map(x => parseInt(x)).filter(Boolean);
+  // si no se anotó quién (cerró la ventana), la lista vuelve al orden guardado
+  const reg = await registrarQuien('stock.listas_ordenar', { lista: listaCat, local: miLocalStock }, miLocalStock);
+  if (!reg) { renderEspalma(); return; }
+  try {
+    const { error } = await reg.db.rpc('espalma_reordenar_local', { p_local: miLocalStock, p_ids: ids });
+    if (error) throw error;
+    ids.forEach((id, i) => { const m = espCache.find(x => x.id === id); if (m) m.orden_local = i + 1; });
+    espOrdenRender = orden;
+    toast('✓ Orden guardado para ' + nomLocal(miLocalStock));
+  } catch (e) { toast('No pude guardar el orden: ' + (e.message || e)); renderEspalma(); }
 }
 
 function abrirEspalmaStock(id) {
