@@ -1,5 +1,5 @@
 // Service Worker — Stock Adorno
-const CACHE_VERSION = 'stock-adorno-v111-hoja-trabajo';
+const CACHE_VERSION = 'stock-adorno-v112-hojas-guardadas';
 const CACHE_ASSETS = ['./', './index.html',
   './manual.js', './inventario.js', './permisos.js', './adorno-tablas.js', './precios.js', './hoja.js', './manifest.webmanifest', './favicon.svg'];
 

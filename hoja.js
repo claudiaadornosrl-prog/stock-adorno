@@ -4,10 +4,12 @@
 //  controlar lo que llegó: orden alfanumérico, colores alternos, fila en blanco y título al cambiar de letra, y una D a la
 //  izquierda en lo que lleva desglose, con sus piezas debajo. Dos columnas en A4 (modelo aprobado por JP).
 //  Etapa 1 = papel. Etapa 2 (pendiente) = control con el celular.
-//  Base: stock_hoja_remitos(local) y stock_hoja_armar(local, remitos[]). La base decide qué local puede ver cada uno.
+//  La hoja armada queda guardada (tabla stock_hojas) hasta que la encargada u Oficina la borre; los mismos remitos no se
+//  guardan dos veces: se abre la que ya está. Borrar = permiso stock.inv_armar.
+//  Base: stock_hoja_remitos, stock_hoja_guardar, stock_hojas_listar, stock_hoja_abrir, stock_hoja_borrar. La base decide qué local puede ver cada uno.
 //  Necesita de la página: sb, escHtml, errTxt, toast, opeTodos, miLocalStock, LOCAL_LABEL.
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-const HOJA = { local: null, lista: [], sel: new Set(), items: null, elegidos: [], pedido: 0 };
+const HOJA = { local: null, lista: [], hojas: [], puedeBorrar: false, sel: new Set(), items: null, elegidos: [], pedido: 0 };
 const hojaN = n => Number(n || 0).toLocaleString('es-AR');
 const hojaNum = r => String(r).replace(/^R\s*\d+-0*/, '');
 const hojaDia = f => f.split('-').reverse().join('/');
@@ -24,14 +26,18 @@ const hojaCont = () => document.getElementById('view-hoja');
 .hj-b{border:1.5px solid var(--primary);background:white;color:var(--primary-dark);border-radius:999px;padding:9px 18px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .hj-b.on,.hj-b.pri{background:var(--primary);color:white}.hj-b:disabled{opacity:.45;cursor:default}
 .hj-dia{background:white;border-radius:16px;box-shadow:var(--shadow);margin-bottom:12px;overflow:hidden}
-.hj-dia>div{display:flex;justify-content:space-between;align-items:center;background:var(--primary-claro);color:var(--primary-dark);font-weight:700;padding:9px 16px}
-.hj-dia>div button{border:none;background:none;color:var(--primary-dark);font:inherit;font-size:13px;font-weight:700;text-decoration:underline;cursor:pointer}
+.hj-dia>div:first-child{display:flex;justify-content:space-between;align-items:center;background:var(--primary-claro);color:var(--primary-dark);font-weight:700;padding:9px 16px}
+.hj-dia>div:first-child button{border:none;background:none;color:var(--primary-dark);font:inherit;font-size:13px;font-weight:700;text-decoration:underline;cursor:pointer}
 .hj-r{display:grid;grid-template-columns:28px 1fr auto auto;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--border);cursor:pointer;font-size:15px}
 .hj-r:nth-child(odd){background:#f4f7f7}.hj-r.on{background:#cfe0de}
 .hj-r input{width:21px;height:21px;accent-color:var(--primary);margin:0}
 .hj-r b{font-size:17px}.hj-r small{color:#374151;font-size:13px;margin-left:8px}
 .hj-r span.n{font-size:14px;text-align:right;min-width:88px}
 .hj-pie{position:fixed;left:0;right:0;bottom:0;background:white;border-top:1px solid var(--border);box-shadow:0 -4px 14px rgba(0,0,0,.08);padding:10px 16px;display:flex;gap:16px;align-items:center;z-index:45;font-size:14px}
+.hj-g{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:11px 16px;border-top:1px solid var(--border);font-size:15px}
+.hj-g:nth-child(odd){background:#f4f7f7}.hj-g b{font-size:15px;overflow-wrap:anywhere}.hj-g small{display:block;color:#374151;font-size:13px;margin-top:2px}
+.hj-tacho{border:none;background:none;color:#b91c1c;cursor:pointer;padding:8px;display:inline-flex}.hj-tacho svg{width:20px;height:20px}
+.hj-ya{font-style:normal;background:var(--primary);color:white;border-radius:999px;font-size:12px;font-weight:700;padding:3px 10px;margin-left:8px;white-space:nowrap}
 .hj-vacio{background:white;border-radius:16px;padding:26px;text-align:center;color:#374151}
 .hj-hojas{overflow:hidden}.hj-hojas iframe{border:none;display:block;background:#dfe5e4;transform-origin:0 0}
 @media(max-width:560px){.hj-r{grid-template-columns:24px 1fr auto;gap:8px}.hj-r .n.a{display:none}.hj-r small{display:block;margin:0}}`;
@@ -48,12 +54,14 @@ function hojaLocal(l) { HOJA.local = l; HOJA.sel.clear(); HOJA.items = null; hoj
 async function hojaCargar() {
   const ped = ++HOJA.pedido;
   hojaCont().innerHTML = '<div class="hj-vacio">Buscando los remitos…</div>';
-  const { data, error } = await sb.rpc('stock_hoja_remitos', { p_local: HOJA.local });
+  const [{ data, error }, g] = await Promise.all([sb.rpc('stock_hoja_remitos', { p_local: HOJA.local }), sb.rpc('stock_hojas_listar', { p_local: HOJA.local })]);
   if (ped !== HOJA.pedido) return;   // cambió de local mientras esperaba
-  if (error) {
-    hojaCont().innerHTML = hojaCabecera() + `<div class="hj-vacio">No se pudieron traer los remitos: ${escHtml(errTxt(error))}<br><br><button class="hj-b" onclick="hojaCargar()">Probar de nuevo</button></div>`;
+  const mal = error || g.error;
+  if (mal) {
+    hojaCont().innerHTML = hojaCabecera() + `<div class="hj-vacio">No se pudieron traer los remitos: ${escHtml(errTxt(mal))}<br><br><button class="hj-b" onclick="hojaCargar()">Probar de nuevo</button></div>`;
     return;
   }
+  HOJA.hojas = g.data?.hojas || []; HOJA.puedeBorrar = !!g.data?.puede_borrar;
   HOJA.lista = data || [];
   const hay = new Set(HOJA.lista.map(r => r.remito));
   HOJA.sel.forEach(r => { if (!hay.has(r)) HOJA.sel.delete(r); });
@@ -66,16 +74,40 @@ function hojaCabecera() {
     <p>Remitos de Familia García Regueira de los últimos 15 días. Marcá los que llegaron juntos y armá una sola hoja para controlarlos.</p></div>`;
 }
 
+const HOJA_TACHO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+const hojaCuando = t => new Date(t).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '');
+function hojaGuardadas() {
+  if (!HOJA.hojas.length) return '';
+  return `<div class="hj-dia"><div><span>Hojas guardadas (${HOJA.hojas.length})</span></div>` + HOJA.hojas.map(h =>
+    `<div class="hj-g"><span><b>Remito${h.remitos.length === 1 ? '' : 's'} ${escHtml(h.remitos.map(hojaNum).join(', '))}</b><small>${hojaN(h.articulos)} artículos · ${hojaN(h.unidades)} unidades · armada el ${hojaCuando(h.creada_at)}${h.creada_nombre ? ' por ' + escHtml(h.creada_nombre.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase())) : ''}</small></span><button class="hj-b" onclick="hojaAbrir(${h.id})">Abrir</button>${HOJA.puedeBorrar ? `<button class="hj-tacho" title="Borrar la hoja" aria-label="Borrar la hoja" onclick="hojaBorrar(${h.id})">${HOJA_TACHO}</button>` : '<span></span>'}</div>`).join('') + '</div>';
+}
+async function hojaAbrir(id) {
+  const ped = ++HOJA.pedido, { data, error } = await sb.rpc('stock_hoja_abrir', { p_id: id });
+  if (ped !== HOJA.pedido) return;
+  if (error) { (typeof avisoError === 'function' ? avisoError : toast)(errTxt(error)); hojaPie(); return; }
+  HOJA.items = data.items; HOJA.elegidos = data.elegidos; HOJA.sel.clear();
+  hojaVer();
+}
+async function hojaBorrar(id) {
+  if (verComo()) { avisoVerComo('stock.inv_armar', HOJA.local, 'h'); return; }
+  const h = HOJA.hojas.find(x => x.id === id); if (!h) return;
+  if (!confirm(`¿Borrar la hoja de los remitos ${h.remitos.map(hojaNum).join(', ')}?\n\nDeja de verla todo el local.`)) return;
+  const { error } = await sb.rpc('stock_hoja_borrar', { p_id: id });
+  if (error) (typeof avisoError === 'function' ? avisoError : toast)(errTxt(error)); else toast('Hoja borrada');
+  hojaCargar();
+}
+
 function hojaElegir() {
+  const enHoja = new Set(HOJA.hojas.flatMap(h => h.remitos));
   HOJA.items = null;
   const dias = {};
   HOJA.lista.forEach(r => (dias[r.fecha] = dias[r.fecha] || []).push(r));
   const claves = Object.keys(dias).sort().reverse();
   const nomDia = f => new Date(f + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long' });
-  hojaCont().innerHTML = hojaCabecera() + (claves.length ? claves.map(f => {
+  hojaCont().innerHTML = hojaCabecera() + hojaGuardadas() + (claves.length ? claves.map(f => {
     const todos = dias[f].every(r => HOJA.sel.has(r.remito));
     return `<div class="hj-dia"><div><span>${escHtml(nomDia(f).replace(/^./, c => c.toUpperCase()))} ${hojaDia(f)}</span><button onclick="hojaMarcarDia('${f}',${!todos})">${todos ? 'Desmarcar' : 'Marcar'} los del día</button></div>` +
-      dias[f].map(r => `<label class="hj-r${HOJA.sel.has(r.remito) ? ' on' : ''}"><input type="checkbox" ${HOJA.sel.has(r.remito) ? 'checked' : ''} onchange="hojaMarcar('${escHtml(r.remito)}',this.checked)"><span><b>${escHtml(hojaNum(r.remito))}</b><small>${r.hora ? escHtml(r.hora) + ' h' : ''}</small></span><span class="n a">${hojaN(r.articulos)} artículo${r.articulos == 1 ? '' : 's'}</span><span class="n">${hojaN(r.unidades)} unidad${r.unidades == 1 ? '' : 'es'}</span></label>`).join('') + '</div>';
+      dias[f].map(r => `<label class="hj-r${HOJA.sel.has(r.remito) ? ' on' : ''}"><input type="checkbox" ${HOJA.sel.has(r.remito) ? 'checked' : ''} onchange="hojaMarcar('${escHtml(r.remito)}',this.checked)"><span><b>${escHtml(hojaNum(r.remito))}</b><small>${r.hora ? escHtml(r.hora) + ' h' : ''}</small>${enHoja.has(r.remito) ? '<i class="hj-ya">En hoja</i>' : ''}</span><span class="n a">${hojaN(r.articulos)} artículo${r.articulos == 1 ? '' : 's'}</span><span class="n">${hojaN(r.unidades)} unidad${r.unidades == 1 ? '' : 'es'}</span></label>`).join('') + '</div>';
   }).join('') : '<div class="hj-vacio">No hay remitos de Familia García Regueira para este local en los últimos 15 días.</div>') +
     `<div class="hj-pie" id="hj-pie"></div>`;
   hojaPie();
@@ -92,11 +124,18 @@ function hojaMarcarDia(f, si) { HOJA.lista.filter(r => r.fecha === f).forEach(r 
 async function hojaArmar() {
   const b = document.getElementById('hj-armar'); if (b) { b.disabled = true; b.textContent = 'Armando…'; }
   const ped = ++HOJA.pedido, elegidos = HOJA.lista.filter(r => HOJA.sel.has(r.remito)).sort((a, z) => a.remito < z.remito ? -1 : 1);
-  const { data, error } = await sb.rpc('stock_hoja_armar', { p_local: HOJA.local, p_remitos: elegidos.map(r => r.remito) });
+  const rem = elegidos.map(r => r.remito);
+  if (verComo()) {   // «Ver como» no graba: la arma sin guardarla
+    const { data, error } = await sb.rpc('stock_hoja_armar', { p_local: HOJA.local, p_remitos: rem });
+    if (ped !== HOJA.pedido) return;
+    if (error) { (typeof avisoError === 'function' ? avisoError : toast)(errTxt(error)); hojaPie(); return; }
+    HOJA.items = data || []; HOJA.elegidos = elegidos; hojaVer(); return;
+  }
+  const { data, error } = await sb.rpc('stock_hoja_guardar', { p_local: HOJA.local, p_remitos: rem });
   if (ped !== HOJA.pedido) return;
   if (error) { (typeof avisoError === 'function' ? avisoError : toast)(errTxt(error)); hojaPie(); return; }
-  HOJA.items = data || []; HOJA.elegidos = elegidos;
-  hojaVer();
+  toast(data.nueva ? 'Hoja guardada' : 'Esa hoja ya estaba guardada: la abrí');
+  return hojaAbrir(data.id);
 }
 
 // ── La hoja (A4, medidas en mm) ──
@@ -146,7 +185,7 @@ function hojaHtml(items, elegidos, local) {
   const fs = [...new Set(elegidos.map(r => r.fecha))].sort().map(f => hojaDia(f)), rem = elegidos.map(r => hojaNum(r.remito)).join(', ');
   const tit = '<div class="tit"><span>SKU y descripción</span><i>Cant.</i><u>Llegó</u></div>';
   let pg = '';
-  for (let p = 0; p < hojas; p++) pg += `<div class="pg"><div class="cab"><div><b>Hoja de trabajo · ${e(LOCAL_LABEL[local] || local)}</b><span class="${rem.length > 62 ? 'ch' : ''}">Familia García Regueira · remito${elegidos.length > 1 ? 's' : ''} ${e(rem)}</span></div><div class="d"><b>${hojaN(items.length)} artículos · ${hojaN(tot(items))} unidades</b><span>${fs.length > 1 ? 'Del ' + fs[0] + ' al ' + fs[fs.length - 1] : 'Del ' + fs[0]}${nd ? ` · ${nd} con desglose` : ''}</span></div></div>
+  for (let p = 0; p < hojas; p++) pg += `<div class="pg"><div class="cab"><div><b>Hoja de trabajo · ${e(LOCAL_LABEL[local] || local)}</b><span class="${rem.length > 62 ? 'ch' : ''}">Familia García Regueira · remito${elegidos.length > 1 ? 's' : ''} ${e(rem)}</span></div><div class="d"><b>${hojaN(items.length)} artículos · ${hojaN(tot(items))} unidades</b><span>${fs.length > 1 ? 'Del ' + fs[0] + ' al ' + fs[fs.length - 1] : 'Del ' + fs[0]}${nd ? ` · ${nd} con desglose` : ' · sin desgloses'}</span></div></div>
     <div class="cols">${cols.slice(p * 2, p * 2 + 2).map(x => `<div class="col">${tit}${x.join('')}</div>`).join('')}</div>
     <div class="pie"><span>Controló: ______________________ &nbsp; Fecha: ____ /____ /______</span><span><b>D</b> = lleva desglose</span><b>Hoja ${p + 1} de ${hojas}</b></div></div>`;
   return { hojas, html: `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Hoja de trabajo ${e(LOCAL_LABEL[local] || local)} ${e(rem)}</title><style>
@@ -170,7 +209,7 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff}
 
 function hojaVer() {
   const h = hojaHtml(HOJA.items, HOJA.elegidos, HOJA.local);
-  hojaCont().innerHTML = `<div class="hj-cab"><h2>Hoja de trabajo · ${escHtml(LOCAL_LABEL[HOJA.local] || HOJA.local)}</h2><button class="hj-b" onclick="hojaElegir();scrollTo(0,0)">← Elegir otros remitos</button><button class="hj-b pri" onclick="hojaImprimir()">Imprimir (${h.hojas} hoja${h.hojas === 1 ? '' : 's'})</button></div><div class="hj-hojas" id="hj-hojas"><iframe id="hj-fr" title="Hoja de trabajo"></iframe></div>`;
+  hojaCont().innerHTML = `<div class="hj-cab"><h2>Hoja de trabajo · ${escHtml(LOCAL_LABEL[HOJA.local] || HOJA.local)}</h2><button class="hj-b" onclick="hojaCargar();scrollTo(0,0)">← Volver a la lista</button><button class="hj-b pri" onclick="hojaImprimir()">Imprimir (${h.hojas} hoja${h.hojas === 1 ? '' : 's'})</button></div><div class="hj-hojas" id="hj-hojas"><iframe id="hj-fr" title="Hoja de trabajo"></iframe></div>`;
   const fr = document.getElementById('hj-fr');
   fr.onload = hojaEscala; fr.srcdoc = h.html; fr.dataset.hojas = h.hojas;
   scrollTo(0, 0);

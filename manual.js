@@ -199,6 +199,8 @@ function _manualSecciones() {
       pasos: [
         'Entrá a «Hoja de trabajo». Ves los remitos de Familia de tu local de los últimos 15 días, agrupados por día, con la hora, los artículos y las unidades. Cada local ve solo los suyos; Oficina elige entre Alcorta y Unicenter.',
         'Marcá los remitos que llegaron juntos (o tocá «Marcar los del día») y tocá «Armar hoja».',
+        'La hoja queda guardada y la ve todo el local en «Hojas guardadas», arriba de los remitos, con quién la armó y cuándo: se puede abrir e imprimir de nuevo las veces que haga falta. Los remitos que ya están en una hoja muestran «En hoja». Si elegís los mismos remitos otra vez, se abre la que ya estaba.',
+        'La hoja no se borra sola: queda hasta que la encargada (u Oficina) la borra con el tacho. Las vendedoras no ven el tacho.',
         'La hoja sale ordenada por SKU, primero los que empiezan con número y después de la A a la Z, con renglones de dos colores. Cuando cambia la letra hay un espacio en blanco y el título de la letra que empieza. Si un SKU está en más de un remito, la cantidad ya viene sumada.',
         'La D negra a la izquierda quiere decir que ese artículo lleva desglose: abajo están las piezas que salen, con su cantidad y su casillero.',
         'Tocá «Imprimir»: sale en A4, en dos columnas. Al pie hay lugar para quién controló y la fecha. Si los colores no salen, activá «Gráficos de fondo» en la ventana de impresión.',
