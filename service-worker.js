@@ -1,7 +1,7 @@
 // Service Worker — Stock Adorno
-const CACHE_VERSION = 'stock-adorno-v110-ancho-completo';
+const CACHE_VERSION = 'stock-adorno-v111-hoja-trabajo';
 const CACHE_ASSETS = ['./', './index.html',
-  './manual.js', './inventario.js', './permisos.js', './adorno-tablas.js', './precios.js', './manifest.webmanifest', './favicon.svg'];
+  './manual.js', './inventario.js', './permisos.js', './adorno-tablas.js', './precios.js', './hoja.js', './manifest.webmanifest', './favicon.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(
