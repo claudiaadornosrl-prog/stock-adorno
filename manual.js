@@ -162,6 +162,8 @@ function _manualSecciones() {
         'Arriba están las pastillas de cada lista (🧴 Toallas, 🛏 Ropa de cama, 🚿 Alf. baño, 🧶 Alfombras, 💡 Pantallas): tocá la que necesitás; la que estás viendo queda marcada.',
         'Muestra el precio actual y los colores disponibles directo de la base. Tocá una fila para ver el stock de cada color por local.',
         'Qué artículo va en cada fila se decide en Productos (en el alta o en la ficha, «📊 Tabla de Stock»): cuando entra un modelo o un color nuevo, Oficina lo pone en su fila y aparece solo en los tres locales.',
+        'Con 🖼 Fotos (arriba de la tabla) se ve la foto de cada fila, y en la ventana de stock por color la de cada color (tocándola se abre grande). Se vuelve a tocar para ocultarlas; el celular o la compu se acuerda de cómo lo dejaste.',
+        'Al arrastrar una fila del ⠿, la fila se levanta y sigue al dedo o al mouse; cerca del borde la pantalla se mueve sola.',
         'Cada local tiene su propia tabla: el orden (⠿ arrastrar), el número de exhibición (en Pantallas) y qué filas se muestran. Tocá 🔢 Acomodar: cambiás el número en la casilla y con 👁 / 🙈 mostrás u ocultás una fila que no tienen exhibida. Tocá ✔ Listo al terminar. Solo cambia la tabla de tu local.',
         'Las filas sin ningún color con stock no se muestran.',
       ],

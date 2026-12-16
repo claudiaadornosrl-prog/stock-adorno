@@ -822,6 +822,11 @@ body { margin: 0; font-family: 'URW Gothic', -apple-system, BlinkMacSystemFont, 
 .drag-h:active { cursor: grabbing; }
 tr.dragging { opacity: 0.45; background: var(--primary-claro) !important; }
 /* (16-dic) la fila levantada sigue al mouse; en la tabla queda el hueco punteado */
+.esp-foto { width: 52px; height: 52px; border-radius: 12px; background: #f1f5f9; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; color: #cbd5e1; font-size: 20px; }
+.esp-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.esp-foto.chica { width: 40px; height: 40px; border-radius: 10px; cursor: zoom-in; }
+#btn-esp-fotos.on { background: var(--primary); color: white; }
 .esp-fantasma { position: fixed; z-index: 500; pointer-events: none; margin: 0; border-radius: 12px; overflow: hidden;
   box-shadow: 0 18px 40px rgba(15,23,42,.35); transform: scale(1.02) rotate(-0.4deg); opacity: .97; }
 .esp-fantasma td { border-top: 0 !important; background: var(--primary-claro) !important; }
@@ -836,6 +841,13 @@ tr.drag-over { border-top: 3px solid var(--primary); }
 #esp-modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45);
   z-index: 80; align-items: center; justify-content: center; padding: 16px; }
 #esp-modal-bg.open { display: flex; }
+:is(#tras-modal-bg, #trasresp-modal-bg, #sug-modal-bg, #porllegar-modal-bg, #comprom-modal-bg, #corr-modal-bg, #pedcorr-modal-bg, #espstock-modal-bg, #esp-modal-bg) > div {
+  padding: 0 20px 20px !important; border-radius: 18px !important; overflow-x: hidden; }
+/* (16-dic-2026, JP) las ventanas llevan arriba la barra del color del módulo con el título en blanco, como el banner */
+:is(#tras-modal-bg, #trasresp-modal-bg, #sug-modal-bg, #porllegar-modal-bg, #comprom-modal-bg, #corr-modal-bg, #pedcorr-modal-bg, #espstock-modal-bg, #esp-modal-bg) > div > :first-child {
+  background: var(--primary); color: white !important; margin: 0 -20px 14px !important; padding: 14px 20px !important;
+  position: sticky; top: 0; z-index: 3; }
+:is(#tras-modal-bg, #trasresp-modal-bg, #sug-modal-bg, #porllegar-modal-bg, #comprom-modal-bg, #corr-modal-bg, #pedcorr-modal-bg, #espstock-modal-bg, #esp-modal-bg) > div > :first-child :is(h3, button) { color: white !important; }
 .esp-modal { background: white; border-radius: 14px; padding: 20px; width: 100%; max-width: 420px;
   max-height: 90vh; overflow-y: auto; }
 .esp-modal label { font-size: 11px; font-weight: 600; color: var(--muted); display: block;
@@ -957,6 +969,7 @@ tr.drag-over { border-top: 3px solid var(--primary); }
     <span style="display:flex;gap:6px;align-items:center;">
       <button class="btn-live" id="btn-sugerencias" style="display:none;border-color:#f59e0b;color:#b45309;background:#fffbeb;"
               onclick="abrirSugerencias()" title="Modelos nuevos detectados sin lista"></button>
+      <button class="btn-live" id="btn-esp-fotos" onclick="toggleFotosListas()" title="Mostrar las fotos">🖼 Fotos</button>
       <button class="btn-live" id="btn-esp-acomodar" style="display:none;" onclick="toggleAcomodar()" title="Acomodar la tabla de tu local: número de exhibición y qué filas se muestran (el orden se cambia arrastrando ⠿)">🔢 Acomodar</button>
       <button class="btn-live" id="btn-esp-add" style="display:none;" onclick="abrirEspalmaEdit(null)" title="Agregar modelo">＋</button>
     </span>
@@ -1572,6 +1585,7 @@ function renderEspalma() {
   }
   const clic = m => m._items?.length || m.patron;
   const acom = espAcomodar && ordenable;
+  pintarBtnFotos();
   if (!visibles.length) {
     cont.innerHTML = '<div class="empty"><div class="big">🧺</div>No hay modelos con stock en esta lista.' +
       (veo('stock.listas_editar') ? '<br>Usá el botón ＋ para agregar.' : '') + '</div>';
@@ -1580,6 +1594,7 @@ function renderEspalma() {
   const filas = visibles.map(m => `
     <tr class="${clic(m) && !acom ? 'esp-fila-click' : ''}" data-id="${m.id}" ${m.colores_stock === 0 || m.oculta_mia ? 'style="opacity:0.45;"' : ''} ${clic(m) && !acom ? `onclick="abrirEspalmaStock(${m.id})" title="Ver stock por color"` : ''}>
       ${ordenable ? '<td class="drag-h" onclick="event.stopPropagation();" title="Arrastrar para reordenar">⠿</td>' : '<td></td>'}
+      ${espFotos ? `<td style="width:64px;"><div class="esp-foto" data-fid="${m.id}"></div></td>` : ''}
       ${cat.numero ? `<td style="text-align:center;font-weight:700;color:var(--primary);">${acom ? `<input class="esp-num-in" value="${escHtml(numDe(m) || '')}" maxlength="10" onchange="guardarFilaLocal(${m.id}, {numero: this.value})" title="Número con que se exhibe en ${escHtml(nomLocal(miLocalStock))}" aria-label="Número de exhibición">` : numDe(m) ? escHtml(numDe(m)) : '·'}</td>` : ''}
       <td><span class="esp-modelo">${escHtml(m.modelo)}</span>
           ${m.nota ? `<div class="esp-nota">${escHtml(m.nota)}</div>` : ''}
@@ -1593,11 +1608,46 @@ function renderEspalma() {
     </tr>`).join('');
   cont.innerHTML = `<div class="esp-wrap"><table class="esp-tabla">
     <thead><tr>
-      <th style="width:26px;"></th>${cat.numero ? '<th style="text-align:center;">N°</th>' : ''}<th>Modelo</th><th>SKU</th><th>${cat.cols[0]}</th><th>${cat.cols[1]}</th><th>${cat.cols[2]}</th><th>${cat.cols[3]}</th>${acom || editable ? '<th></th>' : ''}
+      <th style="width:26px;"></th>${espFotos ? '<th>Foto</th>' : ''}${cat.numero ? '<th style="text-align:center;">N°</th>' : ''}<th>Modelo</th><th>SKU</th><th>${cat.cols[0]}</th><th>${cat.cols[1]}</th><th>${cat.cols[2]}</th><th>${cat.cols[3]}</th>${acom || editable ? '<th></th>' : ''}
     </tr></thead>
     <tbody>${filas}</tbody>
   </table></div>`;
   initDragListas();
+  if (espFotos) espPintarFotosFilas(visibles);
+}
+// ── Fotos en las tablas (16-dic-2026, JP): se muestran u ocultan con 🖼 Fotos; queda guardado en el dispositivo ──
+let espFotos = localStorage.getItem('stock_listas_fotos') === '1';
+const espFotoUrl = {};   // sku → url (null = sin foto)
+function toggleFotosListas() {
+  espFotos = !espFotos;
+  localStorage.setItem('stock_listas_fotos', espFotos ? '1' : '0');
+  renderEspalma();
+}
+function pintarBtnFotos() {
+  const b = document.getElementById('btn-esp-fotos'); if (!b) return;
+  b.classList.toggle('on', espFotos);
+  b.title = espFotos ? 'Ocultar las fotos' : 'Mostrar las fotos';
+}
+async function espCargarFotos(skus) {
+  const faltan = [...new Set(skus)].filter(s => s && !(s in espFotoUrl));
+  for (let i = 0; i < faltan.length; i += 150) {
+    try {
+      const { data } = await sb.from('stock_imagenes').select('sku, url').in('sku', faltan.slice(i, i + 150));
+      for (const r of (data || [])) if (r.url) espFotoUrl[r.sku] = r.url;
+    } catch (_) { /* sin fotos, no pasa nada */ }
+  }
+  for (const s of faltan) if (!(s in espFotoUrl)) espFotoUrl[s] = null;
+}
+const espTotal = it => Object.values(it.stocks || {}).reduce((t, v) => t + (parseFloat(v) || 0), 0);
+async function espPintarFotosFilas(filas) {
+  const conItems = filas.filter(m => m._items?.length);
+  await espCargarFotos(conItems.flatMap(m => m._items.map(it => it.sku)));
+  for (const m of conItems) {
+    const div = document.querySelector(`#esp-contenido .esp-foto[data-fid="${m.id}"]`); if (!div) continue;
+    // la foto del color con más stock que tenga foto
+    const it = m._items.slice().sort((a, b) => espTotal(b) - espTotal(a)).find(x => espFotoUrl[x.sku]);
+    div.innerHTML = it ? `<img src="${escAttr(espFotoUrl[it.sku])}" loading="lazy" alt="">` : '';
+  }
 }
 let espAcomodar = false;
 const nomLocal = l => ({ alcorta: 'Alcorta', unicenter: 'Unicenter', oficina: 'Oficina' })[l] || l;
@@ -1866,13 +1916,21 @@ async function mostrarStockPorColor(titulo, patron, filasYa) {
     const celda = st => st === undefined ? '<td>—</td>'
       : `<td class="${st > 0 ? 'n-ok' : 'n-cero'}">${Number.isInteger(st) ? st : st.toFixed(1)}</td>`;
     cont.innerHTML = `<div style="max-height:60vh;overflow-y:auto;"><table class="espstock-tabla">
-      <thead><tr><th>Color</th><th>Alcorta</th><th>Unicenter</th><th>Oficina</th></tr></thead>
+      <thead><tr>${espFotos ? '<th></th>' : ''}<th>Color</th><th>Alcorta</th><th>Unicenter</th><th>Oficina</th></tr></thead>
       <tbody>${items.map(i => `<tr>
+        ${espFotos ? `<td style="width:48px;"><div class="esp-foto chica" data-fsku="${escAttr(i.sku)}"></div></td>` : ''}
         <td title="${escHtml(i.sku)}">${escHtml(i.color)}</td>
         ${celda(i.stocks.alcorta)}${celda(i.stocks.unicenter)}${celda(i.stocks.oficina)}
       </tr>`).join('')}</tbody>
     </table></div>
     <div style="font-size:11px;color:var(--muted);margin-top:8px;">${items.length} colores con stock · tocá el nombre para ver el SKU</div>`;
+    if (espFotos) {
+      await espCargarFotos(items.map(i => i.sku));
+      cont.querySelectorAll('.esp-foto[data-fsku]').forEach(d => {
+        const u = espFotoUrl[d.dataset.fsku];
+        if (u) { d.innerHTML = `<img src="${escAttr(u)}" loading="lazy" alt="">`; d.onclick = () => window.open(u, '_blank'); d.title = 'Ver la foto grande'; }
+      });
+    }
   } catch (e) {
     cont.innerHTML = `<div class="empty">⚠️ ${escHtml(errTxt(e))}</div>`;
   }
@@ -3582,7 +3640,7 @@ mostrarVacio();
   }, true);
 })();
 </script>
-<script src="manual.js?v=26"></script>
+<script src="manual.js?v=27"></script>
 <script src="inventario.js?v=5"></script>
 <script>
 // (24-ago) Blindaje iOS: re-suscripcion automatica de push (ver regla en
