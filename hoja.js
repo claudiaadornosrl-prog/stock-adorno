@@ -3,7 +3,7 @@
 //  El local tilda uno o varios remitos de Familia García Regueira (los suyos, últimos 15 días) y arma UNA hoja para
 //  controlar lo que llegó: orden alfanumérico, colores alternos, fila en blanco y título al cambiar de letra, y una D a la
 //  izquierda en lo que lleva desglose, con sus piezas debajo. Dos columnas en A4 (modelo aprobado por JP).
-//  Etapa 1 = papel. Etapa 2 (pendiente) = control con el celular.
+//  Esto es la hoja en papel; contarla con el celular está en hoja_contar.js.
 //  La hoja armada queda guardada (tabla stock_hojas) hasta que la encargada u Oficina la borre; los mismos remitos no se
 //  guardan dos veces: se abre la que ya está. Borrar = permiso stock.inv_armar.
 //  Base: stock_hoja_remitos, stock_hoja_guardar, stock_hojas_listar, stock_hoja_abrir, stock_hoja_borrar. La base decide qué local puede ver cada uno.
@@ -38,6 +38,8 @@ const hojaCont = () => document.getElementById('view-hoja');
 .hj-g:nth-child(odd){background:#f4f7f7}.hj-g b{font-size:15px;overflow-wrap:anywhere}.hj-g small{display:block;color:#374151;font-size:13px;margin-top:2px}
 .hj-tacho{border:none;background:none;color:#b91c1c;cursor:pointer;padding:8px;display:inline-flex}.hj-tacho svg{width:20px;height:20px}
 .hj-ya{font-style:normal;background:var(--primary);color:white;border-radius:999px;font-size:12px;font-weight:700;padding:3px 10px;margin-left:8px;white-space:nowrap}
+.hj-2b{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.hj-av{display:block;font-weight:700;color:#14532d;margin-top:2px}
+@media(max-width:700px){.hj-g{grid-template-columns:1fr auto}.hj-2b{grid-column:1/-1;grid-row:2;justify-content:flex-start}}
 .hj-vacio{background:white;border-radius:16px;padding:26px;text-align:center;color:#374151}
 .hj-hojas{overflow:hidden}.hj-hojas iframe{border:none;display:block;background:#dfe5e4;transform-origin:0 0}
 @media(max-width:560px){.hj-r{grid-template-columns:24px 1fr auto;gap:8px}.hj-r .n.a{display:none}.hj-r small{display:block;margin:0}}`;
@@ -52,6 +54,7 @@ async function hojaInit() {
 function hojaLocal(l) { HOJA.local = l; HOJA.sel.clear(); HOJA.items = null; hojaCargar(); }
 
 async function hojaCargar() {
+  hcParar();   // hoja_contar.js
   const ped = ++HOJA.pedido;
   hojaCont().innerHTML = '<div class="hj-vacio">Buscando los remitos…</div>';
   const [{ data, error }, g] = await Promise.all([sb.rpc('stock_hoja_remitos', { p_local: HOJA.local }), sb.rpc('stock_hojas_listar', { p_local: HOJA.local })]);
@@ -79,14 +82,15 @@ const hojaCuando = t => new Date(t).toLocaleString('es-AR', { timeZone: 'America
 function hojaGuardadas() {
   if (!HOJA.hojas.length) return '';
   return `<div class="hj-dia"><div><span>Hojas guardadas (${HOJA.hojas.length})</span></div>` + HOJA.hojas.map(h =>
-    `<div class="hj-g"><span><b>Remito${h.remitos.length === 1 ? '' : 's'} ${escHtml(h.remitos.map(hojaNum).join(', '))}</b><small>${hojaN(h.articulos)} artículos · ${hojaN(h.unidades)} unidades · armada el ${hojaCuando(h.creada_at)}${h.creada_nombre ? ' por ' + escHtml(h.creada_nombre.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase())) : ''}</small></span><button class="hj-b" onclick="hojaAbrir(${h.id})">Abrir</button>${HOJA.puedeBorrar ? `<button class="hj-tacho" title="Borrar la hoja" aria-label="Borrar la hoja" onclick="hojaBorrar(${h.id})">${HOJA_TACHO}</button>` : '<span></span>'}</div>`).join('') + '</div>';
+    `<div class="hj-g"><span><b>Remito${h.remitos.length === 1 ? '' : 's'} ${escHtml(h.remitos.map(hojaNum).join(', '))}</b><small>${hojaN(h.articulos)} artículos · ${hojaN(h.unidades)} unidades · armada el ${hojaCuando(h.creada_at)}${h.creada_nombre ? ' por ' + escHtml(h.creada_nombre.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase())) : ''}${Number(h.contadas) ? `<span class="hj-av">${Number(h.contadas) >= Number(h.esperadas) ? 'Todo contado' : `Contadas ${hojaN(h.contadas)} de ${hojaN(h.esperadas)}`}</span>` : ''}</small></span><span class="hj-2b"><button class="hj-b pri" onclick="hcAbrir(${h.id})">Contar</button><button class="hj-b" onclick="hojaAbrir(${h.id})">Ver e imprimir</button></span>${HOJA.puedeBorrar ? `<button class="hj-tacho" title="Borrar la hoja" aria-label="Borrar la hoja" onclick="hojaBorrar(${h.id})">${HOJA_TACHO}</button>` : '<span></span>'}</div>`).join('') + '</div>';
 }
 async function hojaAbrir(id) {
+  hcParar();
   const ped = ++HOJA.pedido, { data, error } = await sb.rpc('stock_hoja_abrir', { p_id: id });
   if (ped !== HOJA.pedido) return;
   if (error) { (typeof avisoError === 'function' ? avisoError : toast)(errTxt(error)); hojaPie(); return; }
   HOJA.items = data.items; HOJA.elegidos = data.elegidos; HOJA.sel.clear();
-  hojaVer();
+  hojaVer(id);
 }
 async function hojaBorrar(id) {
   if (verComo()) { avisoVerComo('stock.inv_armar', HOJA.local, 'h'); return; }
@@ -207,9 +211,9 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff}
 </style></head><body>${pg}</body></html>` };
 }
 
-function hojaVer() {
+function hojaVer(id) {
   const h = hojaHtml(HOJA.items, HOJA.elegidos, HOJA.local);
-  hojaCont().innerHTML = `<div class="hj-cab"><h2>Hoja de trabajo · ${escHtml(LOCAL_LABEL[HOJA.local] || HOJA.local)}</h2><button class="hj-b" onclick="hojaCargar();scrollTo(0,0)">← Volver a la lista</button><button class="hj-b pri" onclick="hojaImprimir()">Imprimir (${h.hojas} hoja${h.hojas === 1 ? '' : 's'})</button></div><div class="hj-hojas" id="hj-hojas"><iframe id="hj-fr" title="Hoja de trabajo"></iframe></div>`;
+  hojaCont().innerHTML = `<div class="hj-cab"><h2>Hoja de trabajo · ${escHtml(LOCAL_LABEL[HOJA.local] || HOJA.local)}</h2><button class="hj-b" onclick="hojaCargar();scrollTo(0,0)">← Volver a la lista</button>${id ? `<button class="hj-b" onclick="hcAbrir(${id})">Contar</button>` : ''}<button class="hj-b pri" onclick="hojaImprimir()">Imprimir (${h.hojas} hoja${h.hojas === 1 ? '' : 's'})</button></div><div class="hj-hojas" id="hj-hojas"><iframe id="hj-fr" title="Hoja de trabajo"></iframe></div>`;
   const fr = document.getElementById('hj-fr');
   fr.onload = hojaEscala; fr.srcdoc = h.html; fr.dataset.hojas = h.hojas;
   scrollTo(0, 0);

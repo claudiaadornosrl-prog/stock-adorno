@@ -2811,7 +2811,7 @@ function verDesdePedidosCorr(sku) { cerrarPedidosCorr(); document.getElementById
 // lector está abierto el fichador queda en pausa (/hub/banner.js se la pide y le avisa que siga al soltarla): por eso el
 // lector suelta la cámara al salir de la pantalla (otra pestaña, minimizar, bloquear) y a los 2 minutos sin leer nada
 // (el fichador retoma solo a los 3). La cámara se pide siempre en el momento, con navigator.mediaDevices.getUserMedia.
-let scanStream = null, scanTimer = null, zxingReader = null, scanCancelado = false, scanTope = null;
+let scanStream = null, scanTimer = null, zxingReader = null, scanCancelado = false, scanTope = null, scanDestino = null;
 const SCAN_TOPE_MS = 120000;
 document.addEventListener('visibilitychange', () => { if (document.hidden && document.getElementById('scan-modal-bg')?.style.display === 'flex') cerrarScanner(); });
 
@@ -2824,7 +2824,9 @@ function cargarScript(src) {
   });
 }
 
-async function abrirScanner() {
+// alLeer (opcional): a quién le pasa el código leído (la Hoja de trabajo); sin eso va al buscador
+async function abrirScanner(alLeer) {
+  scanDestino = typeof alLeer === 'function' ? alLeer : null;
   const bg = document.getElementById('scan-modal-bg');
   const video = document.getElementById('scan-video');
   scanCancelado = false;
@@ -2892,14 +2894,17 @@ async function abrirScanner() {
 }
 
 function usarCodigo(valor) {
+  if (scanCancelado) return;   // dos cuadros leídos a la vez: vale el primero
+  const destino = scanDestino;
   if (navigator.vibrate) navigator.vibrate(80);
   cerrarScanner();
+  if (destino) { destino(valor); return; }
   document.getElementById('q').value = valor;
   buscar();
 }
 
 function cerrarScanner() {
-  scanCancelado = true;
+  scanCancelado = true; scanDestino = null;
   clearInterval(scanTimer); scanTimer = null;
   clearTimeout(scanTope); scanTope = null;
   if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
@@ -3651,8 +3656,8 @@ mostrarVacio();
   }, true);
 })();
 </script>
-<script src="manual.js?v=30"></script>
-<script src="hoja.js?v=2"></script><!-- (16-dic-2026) 📋 hoja de trabajo: controlar los remitos de Familia -->
+<script src="manual.js?v=31"></script>
+<script src="hoja.js?v=3"></script><script src="hoja_contar.js?v=1"></script><!-- (16-dic-2026) 📋 hoja de trabajo: controlar los remitos de Familia -->
 <script src="inventario.js?v=5"></script>
 <script>
 // (24-ago) Blindaje iOS: re-suscripcion automatica de push (ver regla en
