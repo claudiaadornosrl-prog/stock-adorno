@@ -2897,9 +2897,21 @@ function verDesdePedidosCorr(sku) { cerrarPedidosCorr(); document.getElementById
 // lector está abierto el fichador queda en pausa (/hub/banner.js se la pide y le avisa que siga al soltarla): por eso el
 // lector suelta la cámara al salir de la pantalla (otra pestaña, minimizar, bloquear) y a los 2 minutos sin leer nada
 // (el fichador retoma solo a los 3). La cámara se pide siempre en el momento, con navigator.mediaDevices.getUserMedia.
-let scanStream = null, scanTimer = null, zxingReader = null, scanCancelado = false, scanTope = null, scanDestino = null;
+let scanStream = null, scanTimer = null, zxingReader = null, scanCancelado = false, scanTope = null, scanDestino = null, scanVuelta = 0, scanTibia = null;
 const SCAN_TOPE_MS = 120000;
-document.addEventListener('visibilitychange', () => { if (document.hidden && document.getElementById('scan-modal-bg')?.style.display === 'flex') cerrarScanner(); });
+// (18-dic-2026, JP: «el lector del código QR está muy lento») más definición y foco continuo para leer la etiqueta chica,
+// se mira la imagen unas 15 veces por segundo (antes 4 en Android y 2 en iPhone), y en la Hoja de trabajo la cámara queda
+// abierta mientras se escribe la cantidad, así «Guardar y escanear otro» no espera a que vuelva a prender.
+const SCAN_VIDEO = { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } };
+const SCAN_ZXING = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+const SCAN_TIBIA_MS = 30000;
+function soltarCamara() {
+  clearTimeout(scanTibia); scanTibia = null;
+  if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  const v = document.getElementById('scan-video'); if (v) { try { v.srcObject = null; } catch (_) {} }
+}
+function precargarLector() { if (!('BarcodeDetector' in window) && !window.ZXing) cargarScript(SCAN_ZXING).catch(() => {}); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) return; if (document.getElementById('scan-modal-bg')?.style.display === 'flex') cerrarScanner(); else soltarCamara(); });
 
 function cargarScript(src) {
   return new Promise((res, rej) => {
@@ -2916,6 +2928,8 @@ async function abrirScanner(alLeer) {
   const bg = document.getElementById('scan-modal-bg');
   const video = document.getElementById('scan-video');
   scanCancelado = false;
+  const vuelta = ++scanVuelta;
+  clearTimeout(scanTibia); scanTibia = null;
   bg.style.display = 'flex';
   clearTimeout(scanTope);
   scanTope = setTimeout(() => {
@@ -2925,8 +2939,14 @@ async function abrirScanner(alLeer) {
   }, SCAN_TOPE_MS);
   // si se canceló mientras se abría la cámara (o mientras el fichador la soltaba), se suelta enseguida
   const abrirCamara = async () => {
-    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-    if (scanCancelado) { st.getTracks().forEach(t => t.stop()); return null; }
+    if (scanStream && scanStream.active) return scanStream;   // quedó abierta del artículo anterior
+    scanStream = null;
+    const st = await navigator.mediaDevices.getUserMedia({ video: SCAN_VIDEO });
+    if (scanCancelado || vuelta !== scanVuelta) { st.getTracks().forEach(t => t.stop()); return null; }
+    try {   // foco continuo, donde el celular lo permite
+      const t = st.getVideoTracks()[0], cap = t.getCapabilities ? t.getCapabilities() : {};
+      if ((cap.focusMode || []).includes('continuous')) t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    } catch (_) {}
     return (scanStream = st);
   };
   try {
@@ -2940,27 +2960,32 @@ async function abrirScanner(alLeer) {
         const sop = await BarcodeDetector.getSupportedFormats();
         formatos = formatos.filter(f => sop.includes(f));
       } catch (_) {}
-      if (scanCancelado) return;
+      if (scanCancelado || vuelta !== scanVuelta) return;
+      video.play().catch(() => {});
       const detector = new BarcodeDetector({ formats: formatos });
-      scanTimer = setInterval(async () => {
-        if (video.readyState < 2) return;
-        try {
-          const codes = await detector.detect(video);
-          if (codes.length) {
-            const valor = (codes[0].rawValue || '').trim();
-            if (!valor) return;
-            usarCodigo(valor);
-          }
-        } catch (_) { /* frame malo, sigue */ }
-      }, 250);
+      const mirar = async () => {   // una mirada atrás de la otra, sin encimarse
+        if (scanCancelado || vuelta !== scanVuelta) return;
+        if (video.readyState >= 2) {
+          try {
+            const codes = await detector.detect(video);
+            const valor = codes.length ? (codes[0].rawValue || '').trim() : '';
+            if (valor && !scanCancelado && vuelta === scanVuelta) { usarCodigo(valor); return; }
+          } catch (_) { /* frame malo, sigue */ }
+        }
+        scanTimer = setTimeout(mirar, 60);
+      };
+      mirar();
     } else {
       // Fallback ZXing (iPhone / Safari / desktop)
-      if (!window.ZXing) await cargarScript('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js');
-      if (scanCancelado) return;
+      if (!window.ZXing) await cargarScript(SCAN_ZXING);
+      if (scanCancelado || vuelta !== scanVuelta) return;
       if (!(await abrirCamara())) return;   // la cámara se pide acá (y no adentro de ZXing) para poder soltarla siempre
-      zxingReader = new ZXing.BrowserMultiFormatReader();
-      const result = await zxingReader.decodeOnceFromStream(scanStream, video);
-      if (scanCancelado) return;
+      // solo los códigos que usamos (no los 17 que conoce) y una mirada cada 60 ms en vez de cada medio segundo
+      const pistas = new Map();
+      pistas.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, ['QR_CODE', 'EAN_13', 'EAN_8', 'CODE_128', 'CODE_39', 'UPC_A', 'UPC_E', 'ITF'].map(f => ZXing.BarcodeFormat[f]));
+      const lector = zxingReader = new ZXing.BrowserMultiFormatReader(pistas, 60);
+      const result = await lector.decodeOnceFromStream(scanStream, video);
+      if (scanCancelado || vuelta !== scanVuelta) return;
       const valor = (result?.getText() || '').trim();
       if (valor) usarCodigo(valor);
       else cerrarScanner();
@@ -2983,18 +3008,20 @@ function usarCodigo(valor) {
   if (scanCancelado) return;   // dos cuadros leídos a la vez: vale el primero
   const destino = scanDestino;
   if (navigator.vibrate) navigator.vibrate(80);
-  cerrarScanner();
+  cerrarScanner(!!destino);   // en la Hoja de trabajo la cámara queda abierta un rato para el artículo que sigue
   if (destino) { destino(valor); return; }
   document.getElementById('q').value = valor;
   buscar();
 }
 
-function cerrarScanner() {
-  scanCancelado = true; scanDestino = null;
-  clearInterval(scanTimer); scanTimer = null;
+function cerrarScanner(mantener) {
+  scanCancelado = true; scanDestino = null; scanVuelta++;
+  clearTimeout(scanTimer); scanTimer = null;
   clearTimeout(scanTope); scanTope = null;
-  if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
-  if (zxingReader) { try { zxingReader.reset(); } catch (_) {} zxingReader = null; }
+  mantener = mantener === true && !!scanStream && scanStream.active;
+  if (zxingReader) { try { if (mantener) zxingReader.stream = undefined; zxingReader.reset(); } catch (_) {} zxingReader = null; }
+  if (mantener) { clearTimeout(scanTibia); scanTibia = setTimeout(soltarCamara, SCAN_TIBIA_MS); }
+  else soltarCamara();
   document.getElementById('scan-modal-bg').style.display = 'none';
 }
 
@@ -3742,8 +3769,8 @@ mostrarVacio();
   }, true);
 })();
 </script>
-<script src="manual.js?v=32"></script>
-<script src="hoja.js?v=3"></script><script src="hoja_contar.js?v=2"></script><!-- (16-dic-2026) 📋 hoja de trabajo: controlar los remitos de Familia -->
+<script src="manual.js?v=33"></script>
+<script src="hoja.js?v=3"></script><script src="hoja_contar.js?v=3"></script><!-- (16-dic-2026) 📋 hoja de trabajo: controlar los remitos de Familia -->
 <script src="inventario.js?v=5"></script>
 <script>
 // (24-ago) Blindaje iOS: re-suscripcion automatica de push (ver regla en

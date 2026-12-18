@@ -215,7 +215,7 @@ function _manualSecciones() {
         'Hay tres formas de cargar: tocar la fila del artículo, escribir el SKU arriba y tocar Enter, o tocar «Escanear» y apuntar a la etiqueta. Siempre te pregunta cuántas contaste.',
         'Si la mercadería viene en tandas, cargá cada tanda por separado: se van sumando. Por ejemplo, de 24 copas cargás 12 ahora y las otras 12 cuando aparezcan.',
         'Arriba ves cuántas van contadas y cuántas faltan. Los botones muestran «Faltan», «Completos», «De más» y «Todos». En la lista, amarillo es contado en parte, verde completo y naranja de más.',
-        'Escaneando, «Guardar y escanear otro» vuelve a abrir la cámara enseguida.',
+        'Escaneando, «Guardar y escanear otro» vuelve a abrir la cámara enseguida: queda prendida mientras ponés la cantidad, así no hay que esperarla. Para que lea rápido, acercá la etiqueta hasta que el QR se vea nítido y con luz.',
         'Si algo llegó y no está en la hoja, se puede cargar igual: queda anotado en «De más».',
         'Si te equivocaste, tocá la fila y «Anular» en la carga. Cada una anula lo suyo; la encargada y Oficina, lo de todas.',
         'Si se corta el Wi-Fi y no puede guardar, te avisa: tocá Guardar de nuevo cuando vuelva, que no se carga dos veces.',

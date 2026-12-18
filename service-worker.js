@@ -1,5 +1,5 @@
 // Service Worker — Stock Adorno
-const CACHE_VERSION = 'stock-adorno-v114-ocultar-clodi';
+const CACHE_VERSION = 'stock-adorno-v115-lector-rapido';
 const CACHE_ASSETS = ['./', './index.html',
   './manual.js', './inventario.js', './permisos.js', './adorno-tablas.js', './precios.js', './hoja.js', './hoja_contar.js', './manifest.webmanifest', './favicon.svg'];
 

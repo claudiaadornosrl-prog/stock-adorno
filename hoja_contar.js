@@ -71,6 +71,7 @@ async function hcAbrir(id) {
     <div id="hc-lista"></div>`;
   hcPintar(); scrollTo(0, 0);
   clearInterval(HC.timer); HC.timer = setInterval(hcMirar, 4000);
+  if (typeof precargarLector === 'function') precargarLector();   // en iPhone el lector se baja antes, no al tocar Escanear
   if (typeof espCargarFotos === 'function') espCargarFotos(HC.filas.map(f => f.sku)).then(() => { if (HC.id === id) hcLista(); });
 }
 function hcParar() { clearInterval(HC.timer); HC.timer = null; HC.id = null; hcCerrar(); }
@@ -157,7 +158,7 @@ function hcEscrito() {
 }
 function hcEscanear() {
   if (verComo()) { avisoVerComo('stock.buscar', HOJA.local, 'h'); return; }
-  hcCerrar(); abrirScanner(v => hcPedir(v, 'camara'));
+  hcCerrar(true); abrirScanner(v => hcPedir(v, 'camara'));
 }
 async function hcPedir(sku, modo) {
   if (verComo()) { avisoVerComo('stock.buscar', HOJA.local, 'h'); return; }
@@ -167,10 +168,10 @@ async function hcPedir(sku, modo) {
   if (!f) {
     let d; try { d = await hcDescripcion(sku); } catch (_) { hcAviso('No pude buscar el artículo: fijate si hay Wi-Fi y probá de nuevo.'); return; }
     if (HC.id !== id) return;
-    if (d === null) { hcAviso(`No existe ningún artículo con el código «${sku}».`); return; }
+    if (d === null) { if (typeof soltarCamara === 'function') soltarCamara(); hcAviso(`No existe ningún artículo con el código «${sku}».`); return; }
     f = { sku, desc: d, esp: 0, fuera: true };
   }
-  hcCerrar();
+  hcCerrar(true);   // si vino de la cámara, sigue abierta hasta que guarde o cancele
   HC.dlg = { f, modo, uid: hcUid() };
   const bg = document.createElement('div'); bg.className = 'hc-bg'; bg.id = 'hc-bg';
   bg.onclick = e => { if (e.target === bg && !document.getElementById('hc-n').value) hcCerrar(); };
@@ -187,7 +188,8 @@ async function hcPedir(sku, modo) {
   document.getElementById('hc-n').focus();
   hcMirar();   // por si otra persona acaba de cargar este mismo artículo
 }
-function hcCerrar() { document.getElementById('hc-bg')?.remove(); HC.dlg = null; }
+// seguir = va a escanear otro enseguida: la cámara queda abierta; si no, se suelta
+function hcCerrar(seguir) { document.getElementById('hc-bg')?.remove(); HC.dlg = null; if (seguir !== true && typeof soltarCamara === 'function') soltarCamara(); }
 function hcMas(n) { const i = document.getElementById('hc-n'); if (i.disabled) return; i.value = Math.max(0, Number(i.value || 0) + n) || ''; hcOjo(); }
 function hcDlgDatos() {
   const el = document.getElementById('hc-datos'); if (!el || !HC.dlg) return;
@@ -222,7 +224,7 @@ async function hcGuardar(otro) {
     return;
   }
   if (navigator.vibrate) navigator.vibrate(60);
-  hcTomar(r.data); hcCerrar();
+  hcTomar(r.data); hcCerrar(otro === true);
   const falta = d.f.esp - hcHecho(d.f);
   toast(`${d.f.sku}: ${hojaN(n)} cargada${n === 1 ? '' : 's'}${d.f.fuera ? '' : falta > 0 ? ` · faltan ${hojaN(falta)}` : falta === 0 ? ' · completo' : ` · sobran ${hojaN(-falta)}`}`);
   HC.busca = ''; const i = document.getElementById('hc-sku'); if (i) i.value = '';
