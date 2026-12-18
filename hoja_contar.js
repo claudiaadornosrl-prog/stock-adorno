@@ -10,6 +10,24 @@ const HC = { id: null, filas: [], porSku: new Map(), conteos: [], v: null, filtr
 const hcAviso = m => (typeof avisoError === 'function' ? avisoError : toast)(m);
 const hcNom = n => String(n || '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
 const hcUid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
+// (18-dic-2026, JP) desde qué equipo se hizo cada carga: el nombre que tiene en el Hub (Permisos → Computadoras) o, si no
+// tiene, el tipo de equipo y un código propio de ese equipo que distingue dos celulares iguales
+function hcEquipo() {
+  const ua = navigator.userAgent || '';
+  const tipo = /iPhone|iPod/.test(ua) ? 'iPhone' : (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) ? 'iPad'
+    : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Celular Android' : 'Tablet Android') : 'Computadora';
+  let e = null; try { e = JSON.parse(localStorage.getItem('adorno-equipo') || 'null'); } catch (_) {}
+  const nom = e && String(e.nombre || '').trim();
+  if (nom) return (nom + ' · ' + tipo).slice(0, 60);
+  let cod = ''; try { cod = localStorage.getItem('stock_hoja_equipo') || ''; } catch (_) {}
+  if (!/^[A-Z0-9]{3}$/.test(cod)) {
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    cod = [...crypto.getRandomValues(new Uint8Array(3))].map(n => abc[n % abc.length]).join('');
+    try { localStorage.setItem('stock_hoja_equipo', cod); } catch (_) {}
+  }
+  return tipo + ' ' + cod;
+}
+const HC_MODO = { tabla: 'tocando la fila', mano: 'escribiendo el SKU', camara: 'con la cámara' };
 const HC_QR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8h3v3H8zM13 13h3v3h-3zM14 8h2v2M8 14h2v2"/></svg>';
 
 // con Wi-Fi flojo un pedido puede quedar colgado: a los 12 segundos se da por cortado
@@ -45,6 +63,8 @@ body:has(.hc-bg) .asist-fab,body:has(.hc-bg) .asist-pesta{visibility:hidden!impo
 .hc-acc{display:grid;gap:9px;margin-top:15px}.hc-acc .hj-b{padding:13px;font-size:16px}
 .hc-msg{background:#fde2c4;border-radius:14px;padding:10px 14px;font-size:14px;margin-top:12px;color:#5b2c00;font-weight:700}
 .hc-his{margin-top:15px;font-size:14px}.hc-his>b{display:block;margin-bottom:4px}.hc-his div{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--border);padding:7px 0}
+.hc-his small{display:block;color:#1f2937;font-size:12.5px;margin-top:1px}
+.hc-eq{background:var(--primary-claro);border-radius:14px;padding:10px 14px;margin:12px 0 4px;font-size:14px;color:var(--text)}.hc-eq b{color:var(--primary-dark)}.hc-eq div{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
 .hc-his button{border:none;background:none;color:#b91c1c;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:5px}`;
   document.head.appendChild(st);
 })();
@@ -64,7 +84,7 @@ async function hcAbrir(id) {
   HOJA.items = h.data.items; HOJA.elegidos = h.data.elegidos;
   Object.assign(HC, { id, v: null, filas: [...filas.values()], filtro: 'faltan', busca: '', sinRed: false });
   hcTomar(a.data);
-  hojaCont().innerHTML = `<div class="hj-cab"><h2>Contar · remito${HOJA.elegidos.length === 1 ? '' : 's'} ${escHtml(HOJA.elegidos.map(r => hojaNum(r.remito)).join(', '))}</h2><button class="hj-b" onclick="hcSalir()">← Volver</button></div>
+  hojaCont().innerHTML = `<div class="hj-cab"><h2>Contar · remito${HOJA.elegidos.length === 1 ? '' : 's'} ${escHtml(HOJA.elegidos.map(r => hojaNum(r.remito)).join(', '))}</h2><button class="hj-b" onclick="hcSalir()">← Volver</button><button class="hj-b" onclick="hcHistorial()">Historial</button></div>
     <div class="hc-top"><div id="hc-red"></div><div id="hc-res"></div>
       <div class="hc-bus"><input id="hc-sku" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Escribí el SKU" oninput="HC.busca=this.value;hcLista()" onkeydown="if(event.key==='Enter'){event.preventDefault();hcEscrito()}"><button class="hj-b pri hc-esc" onclick="hcEscanear()">${HC_QR}Escanear</button></div>
       <div class="hc-chips" id="hc-chips"></div></div>
@@ -90,7 +110,7 @@ async function hcMirar() {
       HC.sinRed = true; hcRed(); return;
     }
     if (HC.sinRed) { HC.sinRed = false; hcRed(); }
-    if (data.conteos && data.v !== HC.v) { hcTomar(data); hcPintar(); if (HC.dlg) hcDlgDatos(); }
+    if (data.conteos && data.v !== HC.v) { hcTomar(data); hcPintar(); if (HC.dlg) hcDlgDatos(); hcHistorialPintar(); }
   } catch (_) { HC.sinRed = true; hcRed(); }
   finally { HC.mirando = false; }
 }
@@ -189,7 +209,7 @@ async function hcPedir(sku, modo) {
   hcMirar();   // por si otra persona acaba de cargar este mismo artículo
 }
 // seguir = va a escanear otro enseguida: la cámara queda abierta; si no, se suelta
-function hcCerrar(seguir) { document.getElementById('hc-bg')?.remove(); HC.dlg = null; if (seguir !== true && typeof soltarCamara === 'function') soltarCamara(); }
+function hcCerrar(seguir) { document.getElementById('hc-hbg')?.remove(); document.getElementById('hc-bg')?.remove(); HC.dlg = null; if (seguir !== true && typeof soltarCamara === 'function') soltarCamara(); }
 function hcMas(n) { const i = document.getElementById('hc-n'); if (i.disabled) return; i.value = Math.max(0, Number(i.value || 0) + n) || ''; hcOjo(); }
 function hcDlgDatos() {
   const el = document.getElementById('hc-datos'); if (!el || !HC.dlg) return;
@@ -197,7 +217,7 @@ function hcDlgDatos() {
   el.innerHTML = f.fuera ? `<div class="hc-msg" style="margin:14px 0">Este artículo no está en la hoja. Si llegó igual, cargá cuántas y queda anotado en «De más».${q ? ` Ya hay ${hojaN(q)} anotadas.` : ''}</div>`
     : `<div class="hc-tres"><div><strong>${hojaN(f.esp)}</strong>tienen que venir</div><div><strong>${hojaN(q)}</strong>ya contadas</div><div><strong>${hojaN(Math.max(0, f.esp - q))}</strong>faltan</div></div>`;
   const cargas = HC.conteos.filter(c => c.sku === f.sku);
-  document.getElementById('hc-his').innerHTML = cargas.length ? '<b>Lo que ya se cargó</b>' + cargas.map(c => `<div><span><strong>${hojaN(c.cantidad)}</strong> · ${escHtml(hcNom(c.nombre))} · ${hojaCuando(c.at)}</span>${c.anula ? `<button onclick="hcAnular(${c.id})">Anular</button>` : ''}</div>`).join('') : '';
+  document.getElementById('hc-his').innerHTML = cargas.length ? '<b>Lo que ya se cargó</b>' + cargas.map(c => `<div><span><strong>${hojaN(c.cantidad)}</strong> · ${escHtml(hcNom(c.nombre))} · ${hojaCuando(c.at)}${c.equipo ? `<small>${escHtml(c.equipo)}</small>` : ''}</span>${c.anula ? `<button onclick="hcAnular(${c.id})">Anular</button>` : ''}</div>`).join('') : '';
   hcOjo();
 }
 function hcOjo() {
@@ -212,7 +232,7 @@ async function hcGuardar(otro) {
   d.guardando = true; inp.disabled = true;
   const botones = si => document.querySelectorAll('#hc-acc button').forEach(b => { b.disabled = !si; });
   botones(false);
-  let r; try { r = await hcRpc('stock_hoja_contar', { p_id: id, p_sku: d.f.sku, p_cantidad: n, p_modo: d.modo, p_uid: d.uid, p_fuera: !!d.f.fuera }); } catch (e) { r = { error: e }; }
+  let r; try { r = await hcRpc('stock_hoja_contar', { p_id: id, p_sku: d.f.sku, p_cantidad: n, p_modo: d.modo, p_uid: d.uid, p_fuera: !!d.f.fuera, p_equipo: hcEquipo() }); } catch (e) { r = { error: e }; }
   if (HC.id !== id || HC.dlg !== d) return;
   if (r.error) {
     d.guardando = false; botones(true);
@@ -237,4 +257,22 @@ async function hcAnular(id) {
   const { data, error } = await hcRpc('stock_hoja_conteo_anular', { p_conteo: id });
   if (error) { hcAviso(errTxt(error)); return; }
   hcTomar(data); hcPintar(); hcDlgDatos(); toast('✓ Listo: esa carga ya no cuenta');
+}
+
+// ── Historial: todas las cargas de la hoja, con quién, cuándo, desde qué equipo y de qué forma ──
+function hcHistorial() {
+  hcCerrar();
+  const bg = document.createElement('div'); bg.className = 'hc-bg'; bg.id = 'hc-hbg';
+  bg.onclick = e => { if (e.target === bg) bg.remove(); };
+  bg.innerHTML = '<div class="hc-dlg" role="dialog" aria-modal="true"><div class="hc-cab"><div style="flex:1"><h3>Historial del conteo</h3><p id="hc-hsub"></p></div><button class="hj-b" onclick="document.getElementById(\'hc-hbg\').remove()">Cerrar</button></div><div id="hc-hcont"></div></div>';
+  document.body.appendChild(bg);
+  hcHistorialPintar(); hcMirar();
+}
+function hcHistorialPintar() {
+  const el = document.getElementById('hc-hcont'); if (!el) return;
+  const cs = HC.conteos, eq = new Map();
+  cs.forEach(c => { const k = c.equipo || 'Sin dato del equipo', x = eq.get(k) || { n: 0, u: 0, q: new Set() }; x.n++; x.u += c.cantidad; x.q.add(hcNom(c.nombre)); eq.set(k, x); });
+  document.getElementById('hc-hsub').textContent = cs.length ? `${hojaN(cs.length)} carga${cs.length === 1 ? '' : 's'} · ${hojaN(cs.reduce((t, c) => t + c.cantidad, 0))} unidades` : 'Todavía no se cargó nada';
+  el.innerHTML = !cs.length ? '' : '<div class="hc-eq"><b>Por equipo</b>' + [...eq].sort((a, b) => b[1].u - a[1].u).map(([k, x]) => `<div><span>${escHtml(k)}<br><small style="font-size:12.5px">${escHtml([...x.q].join(', '))}</small></span><span style="white-space:nowrap;text-align:right">${hojaN(x.u)} un.<br><small style="font-size:12.5px">${hojaN(x.n)} carga${x.n === 1 ? '' : 's'}</small></span></div>`).join('') + '</div>' +
+    '<div class="hc-his">' + cs.slice().reverse().map(c => `<div><span><strong>${hojaN(c.cantidad)}</strong> · <b>${escHtml(c.sku)}</b> · ${escHtml(hcNom(c.nombre))} · ${hojaCuando(c.at)}<small>${escHtml((c.equipo ? c.equipo + ' · ' : '') + (HC_MODO[c.modo] || ''))}</small></span></div>`).join('') + '</div>';
 }

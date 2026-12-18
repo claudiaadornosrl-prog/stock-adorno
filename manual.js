@@ -219,6 +219,7 @@ function _manualSecciones() {
         'Si algo llegó y no está en la hoja, se puede cargar igual: queda anotado en «De más».',
         'Si te equivocaste, tocá la fila y «Anular» en la carga. Cada una anula lo suyo; la encargada y Oficina, lo de todas.',
         'Si se corta el Wi-Fi y no puede guardar, te avisa: tocá Guardar de nuevo cuando vuelva, que no se carga dos veces.',
+        'Cada carga guarda quién la hizo, a qué hora, de qué forma y desde qué equipo (el celular o la computadora). Se ve tocando la fila del artículo, o todo junto en «Historial», arriba, que además suma lo cargado por cada equipo. Si el equipo tiene nombre en el Hub (Permisos → Computadoras) sale con ese nombre; si no, sale como «iPhone», «Celular Android» o «Computadora» con un código de tres letras propio de ese equipo.',
         'Contar no cambia el stock: es el control de lo que llegó contra el remito.',
       ],
     },
