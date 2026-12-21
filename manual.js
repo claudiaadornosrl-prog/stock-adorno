@@ -194,6 +194,20 @@ function _manualSecciones() {
       ],
     },
     {
+      icon: '🧺', titulo: 'Reponer (lo que se va vendiendo en el salón)',
+      desc: 'El depósito ve lo que se factura en el salón y tilda lo que ya repuso.',
+      pasos: [
+        'Entrá a «Reponer». Aparece lo que se vendió en tu local y todavía nadie repuso, con la foto, el SKU, la descripción, cuántas unidades se vendieron y a qué hora fue la última venta. Lo más nuevo queda arriba.',
+        'Si un artículo se vendió varias veces, sale una sola fila con el total (por ejemplo «× 3 · en 2 ventas»).',
+        'Debajo dice cuántas quedan en el local según el stock, para saber si hay para traer del depósito.',
+        'Cuando lo repusiste, tocá el tilde redondo: la fila pasa a «Ya repuestos hoy», con tu nombre y la hora. Si después se vende otro, vuelve a aparecer en «Falta reponer».',
+        'Si tildaste uno por error, entrá a «Ya repuestos hoy» y tocá «Deshacer».',
+        'La lista se actualiza sola cada 15 segundos, y la ven igual todos los equipos del local: lo que tilda una ya no le aparece a la otra.',
+        'Toma las facturas y tickets hechos con el sistema nuevo de caja (POS). No aparecen las señas, las gift cards, las notas de crédito ni los remitos. Lo que queda sin tildar se muestra hasta 3 días.',
+        'Reponer no cambia el stock: es solo una lista de tareas.',
+      ],
+    },
+    {
       icon: '📋', titulo: 'Hoja de trabajo (controlar lo que llega de Familia)',
       desc: 'Junta varios remitos de Familia García Regueira en una sola hoja ordenada, para imprimirla e ir tildando lo que llegó.',
       pasos: [

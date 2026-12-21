@@ -1010,6 +1010,7 @@ tr.drag-over { border-top: 3px solid var(--primary); }
     <button id="tab-redis" onclick="verTab('redis')" title="Redistribución entre sucursales" style="display:none;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10h14l-4-4M17 14H3l4 4"/></svg><span class="lb">Redistribución</span></button>
     <button id="tab-traslados" onclick="verTab('traslados')" title="Pedidos de traslado entre locales"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 17H3V6a1 1 0 0 1 1-1h9v12M9 17h6M19 17h2v-6h-8M13 6h5l3 5"/></svg><span class="lb">Traslados</span></button>
     <button id="tab-hoja" onclick="verTab('hoja')" title="Hoja de trabajo: controlar los remitos que llegan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13l1 1 2-2M8 17l1 1 2-2M14 13h2M14 17h2"/></svg><span class="lb">Hoja de trabajo</span></button>
+    <button id="tab-reponer" onclick="verTab('reponer')" title="Reponer: lo que se va vendiendo en el salón"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18l-1.5 10a2 2 0 0 1-2 1.7H6.5a2 2 0 0 1-2-1.7z"/><path d="M8 9l4-6 4 6M9 14l2 2 4-4"/></svg><span class="lb">Reponer</span></button>
     <button id="tab-inventario" onclick="verTab('inventario')" title="Inventario cíclico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="2"/><path d="m9 14 2 2 4-4"/></svg><span class="lb">Inventario</span></button>
   </nav>
   <div class="ab-der">
@@ -1023,6 +1024,7 @@ tr.drag-over { border-top: 3px solid var(--primary); }
 <div id="view-redis" style="display:none;padding:12px 16px;"></div>
 <div id="view-traslados" style="display:none;padding:12px 16px;"></div>
 <div id="view-hoja" style="display:none;"></div>
+<div id="view-reponer" style="display:none;"></div>
 <div id="view-inventario" style="display:none;padding:12px;max-width:760px;margin:0 auto;"></div>
 
 <div id="view-stock">
@@ -1396,11 +1398,11 @@ let espCargado = false;
 // (14-nov-2026) cada pestaña se ve si el perfil tiene alguna de sus funciones (Hub → Permisos). Si todas las que tiene
 // están en "pide permiso", al abrirla autoriza alguien una vez y queda abierta hasta recargar.
 const TABS_FUNC = {
-  stock: ['stock.buscar'], espalma: ['stock.listas'], redis: ['stock.redistribucion'], traslados: ['stock.traslados'], hoja: ['stock.buscar'],
+  stock: ['stock.buscar'], espalma: ['stock.listas'], redis: ['stock.redistribucion'], traslados: ['stock.traslados'], hoja: ['stock.buscar'], reponer: ['stock.buscar'],
   inventario: ['stock.inv_armar', 'stock.inv_contar', 'stock.inv_controlar', 'stock.rfid_leer', 'stock.rfid_comparar'],
 };
 // (16-dic-2026) la Hoja de trabajo es de los locales: quien es solo de Oficina y no opera otros locales no la ve
-const tabVisible = t => (TABS_FUNC[t] || []).some(veo) && (t !== 'hoja' || !PERM || opeTodos() || MIS_LOCALES.some(l => l === 'alcorta' || l === 'unicenter'));
+const tabVisible = t => (TABS_FUNC[t] || []).some(veo) && ((t !== 'hoja' && t !== 'reponer') || !PERM || opeTodos() || MIS_LOCALES.some(l => l === 'alcorta' || l === 'unicenter'));
 function verTab(t) {
   const fs = TABS_FUNC[t] || [], fa = fs.some(f => permiso(f) === 'h') ? null : fs.find(f => permiso(f) === 'a');
   if (fa && !PERM_VISTO.has(fa)) { puedeVer(fa).then(ok => { if (ok) verTab(t); }); return; }
@@ -1409,12 +1411,14 @@ function verTab(t) {
   document.getElementById('view-redis').style.display = t === 'redis' ? '' : 'none';
   document.getElementById('view-traslados').style.display = t === 'traslados' ? '' : 'none';
   document.getElementById('view-hoja').style.display = t === 'hoja' ? '' : 'none';
+  document.getElementById('view-reponer').style.display = t === 'reponer' ? '' : 'none';
   document.getElementById('view-inventario').style.display = t === 'inventario' ? '' : 'none';
   document.getElementById('tab-stock').classList.toggle('active', t === 'stock');
   document.getElementById('tab-espalma').classList.toggle('active', t === 'espalma');
   document.getElementById('tab-redis').classList.toggle('active', t === 'redis');
   document.getElementById('tab-traslados').classList.toggle('active', t === 'traslados');
   document.getElementById('tab-hoja').classList.toggle('active', t === 'hoja');
+  document.getElementById('tab-reponer').classList.toggle('active', t === 'reponer');
   document.getElementById('tab-inventario').classList.toggle('active', t === 'inventario');
   // (11-nov) Listas: las pastillas (Toallas, Ropa de cama…) están arriba del apartado; primero se marca la carga
   // para que la pastilla de la lista abierta salga marcada desde la primera vez
@@ -1423,6 +1427,7 @@ function verTab(t) {
   if (t === 'redis') cargarRedistribucion();
   if (t === 'traslados') cargarHistorialTraslados();
   if (t === 'hoja') hojaInit();
+  if (t === 'reponer') rpInit();
   if (t === 'inventario') invInit();
 }
 
@@ -3769,8 +3774,8 @@ mostrarVacio();
   }, true);
 })();
 </script>
-<script src="manual.js?v=34"></script>
-<script src="hoja.js?v=3"></script><script src="hoja_contar.js?v=4"></script><!-- (16-dic-2026) 📋 hoja de trabajo: controlar los remitos de Familia -->
+<script src="manual.js?v=35"></script>
+<script src="hoja.js?v=3"></script><script src="hoja_contar.js?v=4"></script><script src="reponer.js?v=1"></script><!-- (16-dic-2026) 📋 hoja de trabajo: controlar los remitos de Familia -->
 <script src="inventario.js?v=5"></script>
 <script>
 // (24-ago) Blindaje iOS: re-suscripcion automatica de push (ver regla en
