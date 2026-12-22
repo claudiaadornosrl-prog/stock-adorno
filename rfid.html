@@ -7,6 +7,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#1565c0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp" crossorigin="anonymous"></script>
+<script src="rfid_comun.js?v=1"></script><!-- hexATexto(): del chip al SKU -->
 <script src="/hub/seguridad.js?v=16" defer></script><!-- (22-dic-2026) código del celular al entrar -->
 <style>
 @font-face { font-family: 'URW Gothic'; src: url('fonts/URWGothic-Book.ttf') format('truetype'); font-weight: 400; font-display: swap; }
@@ -166,18 +167,7 @@ const APP = !!window.AdornoLector;
 let appEstado = {};
 
 // EPC en hex → texto, si todos los bytes son legibles (nuestras etiquetas: "PRUEBA00005A", SKU…)
-function hexATexto(h) {
-  if (!h || h.length % 2) return null;
-  let s = '';
-  for (let i = 0; i < h.length; i += 2) {
-    const b = parseInt(h.substr(i, 2), 16);
-    if (b === 0) continue;
-    if (b < 0x20 || b > 0x7e) return null;
-    s += String.fromCharCode(b);
-  }
-  s = s.trim();
-  return s.length >= 2 ? s : null;
-}
+// hexATexto() está en rfid_comun.js
 // La C72 puede mandar EPC, TID o EPC+TID (formato a confirmar): el TID de Impinj son 24 hex que empiezan con E2
 // Largos válidos en hex: EPC de 96 o 128 bits, solo o seguido del TID (24 hex). Otro largo = código cortado (se descarta)
 const LARGOS_EPC = new Set([24, 32, 48, 56]);
