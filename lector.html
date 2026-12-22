@@ -473,6 +473,7 @@ function pintarPasadas() {
 }
 
 // ── Sesión (misma clave que Stock: si ya entraste en Stock, acá ya estás adentro) ──
+let entrando = false;   // entre la contraseña y el código del celular
 function ponerUsuario(session) {
   const antes = usuario?.id;
   usuario = session?.user || null;
@@ -490,12 +491,27 @@ $('l-entrar').addEventListener('click', async () => {
   $('l-err').textContent = '';
   if (!email || !pass) { $('l-err').textContent = 'Completá email y contraseña.'; return; }
   $('l-entrar').disabled = true;
-  const { error } = await sb.auth.signInWithPassword({ email, password: pass });
-  $('l-entrar').disabled = false;
-  if (error) { $('l-err').textContent = 'Email o contraseña incorrectos.'; return; }
-  $('l-pass').value = '';
+  // (22-dic-2026) código del celular: se pide acá. Hasta que no lo ponga la base rechaza todo, así que recién después se cargan los datos
+  entrando = true;
+  try {
+    const { error } = await sb.auth.signInWithPassword({ email, password: pass });
+    if (error) { $('l-err').textContent = 'Email o contraseña incorrectos.'; return; }
+    if (window.ADORNO_MFA && !(await ADORNO_MFA.pedirCodigo(sb))) {
+      await sb.auth.signOut({ scope: 'local' });
+      $('l-err').textContent = 'Hace falta el código del celular para entrar.';
+      return;
+    }
+    $('l-pass').value = '';
+  } catch (_) {
+    $('l-err').textContent = 'No se pudo entrar. Revisá la conexión y probá de nuevo.';
+  } finally {
+    entrando = false;
+    $('l-entrar').disabled = false;
+    ponerUsuario((await sb.auth.getSession()).data.session);
+  }
 });
-sb.auth.onAuthStateChange((_ev, session) => ponerUsuario(session));
+document.addEventListener('DOMContentLoaded', () => { if (window.ADORNO_MFA) ADORNO_MFA.alCargar(sb); });   // sesión guardada sin el código
+sb.auth.onAuthStateChange((_ev, session) => { if (!entrando) ponerUsuario(session); });
 (async () => {
   document.documentElement.style.setProperty('--alto-header', document.querySelector('.header').offsetHeight + 'px');
   $('sin-app').hidden = APP;

@@ -1,5 +1,5 @@
 // Service Worker — Stock Adorno
-const CACHE_VERSION = 'stock-adorno-v117-reponer';
+const CACHE_VERSION = 'stock-adorno-v118-codigo-celular';
 const CACHE_ASSETS = ['./', './index.html',
   './manual.js', './inventario.js', './permisos.js', './adorno-tablas.js', './precios.js', './hoja.js', './hoja_contar.js', './reponer.js', './manifest.webmanifest', './favicon.svg'];
 

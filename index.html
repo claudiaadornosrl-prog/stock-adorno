@@ -1225,7 +1225,16 @@ const sb = window.supabase.createClient(SUPA_URL, SUPA_KEY, {
   var inOrig = sb.auth.signInWithPassword.bind(sb.auth);
   sb.auth.signInWithPassword = async function (cred) {
     var r = await inOrig(cred);
-    if (!r.error && r.data && r.data.user) ADORNO_SSO.recordar(mod, r.data.user.email);
+    if (!r.error && r.data && r.data.user) {
+      // (22-dic-2026) código del celular: si la cuenta lo tiene activado, se pide antes de dejar entrar (igual que Compras y el Hub)
+      if (window.ADORNO_MFA && !(await ADORNO_MFA.pedirCodigo(sb))) {
+        window.__adornoSaliendo = true;   // canceló: no es una sesión caída, sin aviso ni recarga
+        await outOrig({ scope: 'local' });
+        window.__adornoSaliendo = false;
+        return { data: { user: null, session: null }, error: { code: 'MFA01', message: 'Hace falta el código del celular para entrar.' } };
+      }
+      ADORNO_SSO.recordar(mod, r.data.user.email);
+    }
     return r;
   };
   var outOrig = sb.auth.signOut.bind(sb.auth);
@@ -1286,12 +1295,13 @@ async function doLogin() {
   btn.disabled = true; btn.textContent = 'Entrando…';
   try {
     const { error } = await sb.auth.signInWithPassword({ email, password: pass });
-    if (error) throw new Error('Email o contraseña incorrectos.');
-    // Verificar que sea usuario activo del sistema (RLS lo exige)
-    const { error: e2 } = await sb.from('stock_articulos').select('sku').limit(1);
-    if (e2) {
+    if (error) throw new Error(error.code === 'MFA01' ? error.message : 'Email o contraseña incorrectos.');
+    // Verificar que sea usuario activo: a una cuenta inactiva la base (RLS) le devuelve vacío, sin error.
+    // Un error es otra cosa (falta el código del celular, sin internet…) y se muestra tal cual.
+    const { data: d2, error: e2 } = await sb.from('stock_articulos').select('sku').limit(1);
+    if (e2 || !d2?.length) {
       await sb.auth.signOut();
-      throw new Error('Tu usuario no está activo en el sistema.');
+      throw new Error(e2 ? 'No se pudo entrar: ' + (e2.message || 'revisá la conexión y probá de nuevo') : 'Tu usuario no está activo en el sistema.');
     }
     // Recordar (o borrar) credenciales según el checkbox
     if (document.getElementById('login-recordar').checked) {
@@ -1314,6 +1324,7 @@ async function doLogout() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  if (window.ADORNO_MFA) ADORNO_MFA.alCargar(sb);   // sesión guardada sin el código del celular: se pide acá
   const { data: { session } } = await sb.auth.getSession();
   // (SSO) Con sesión heredada de otro módulo, entra directo solo si el
   // equipo es de confianza o si ya te habías logueado acá antes.
@@ -3774,7 +3785,7 @@ mostrarVacio();
   }, true);
 })();
 </script>
-<script src="manual.js?v=35"></script>
+<script src="manual.js?v=36"></script>
 <script src="hoja.js?v=3"></script><script src="hoja_contar.js?v=4"></script><script src="reponer.js?v=1"></script><!-- (16-dic-2026) 📋 hoja de trabajo: controlar los remitos de Familia -->
 <script src="inventario.js?v=5"></script>
 <script>
