@@ -1,5 +1,5 @@
 // Service Worker — Stock Adorno
-const CACHE_VERSION = 'stock-adorno-v119-hoja-rfid';
+const CACHE_VERSION = 'stock-adorno-v120-lector-hoja';
 const CACHE_ASSETS = ['./', './index.html',
   './manual.js', './inventario.js', './permisos.js', './adorno-tablas.js', './precios.js', './hoja.js', './hoja_contar.js', './reponer.js', './rfid_comun.js', './manifest.webmanifest', './favicon.svg'];
 

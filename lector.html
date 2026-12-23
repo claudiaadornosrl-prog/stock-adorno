@@ -85,6 +85,10 @@ button:disabled { opacity: .5; }
 .login input { font: inherit; font-size: 16px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; }
 .login button { font: inherit; font-size: 16px; font-weight: 700; padding: 12px; border: 0; border-radius: 10px; background: var(--primary); color: #fff; }
 .login .err { color: var(--no); font-size: 13px; min-height: 1em; }
+.ir-hoja { display: flex; align-items: center; justify-content: center; gap: 9px; margin: 0 0 12px; padding: 13px 16px; border-radius: 999px; background: #fff;
+  border: 2px solid var(--primary); color: var(--primary-dark); font-size: 16px; font-weight: 700; text-decoration: none; }
+.ir-hoja[hidden] { display: none; }
+.ir-hoja svg { width: 21px; height: 21px; flex: none; }
 .pie { text-align: center; font-size: 12px; color: var(--muted); margin: 6px 0 24px; }
 .pie a { color: var(--muted); }
 #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #111827; color: #fff; padding: 10px 16px;
@@ -108,6 +112,8 @@ button:disabled { opacity: .5; }
     <button id="l-entrar">Entrar</button>
     <div class="err" id="l-err"></div>
   </div>
+
+  <a class="ir-hoja" id="ir-hoja" href="./index.html?vista=hoja" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 11l1.2 1.2 2-2.2M14 11h2M8.5 16l1.2 1.2 2-2.2M14 16h2"/></svg>Controlar un remito (Hoja de trabajo)</a>
 
   <div class="card">
     <div class="lugares" id="lugares"></div>
@@ -388,6 +394,8 @@ function limpiar() {
   if (APP) try { AdornoLector.olvidar(); } catch (_) {}
   grabarPasadaYa(); pintarYa();
 }
+// (22-dic-2026) Ir a contar un remito con la lectora: se corta la lectura y lo leído acá queda guardado para cuando se vuelva
+$('ir-hoja').addEventListener('click', () => { if (APP && AdornoLector.leyendo()) AdornoLector.parar(); grabarPasadaYa(); });
 // Borrar se confirma tocando dos veces (sin confirm(), que un toque de más aceptaría solo)
 $('b-borrar').addEventListener('click', () => {
   const b = $('b-borrar');
@@ -492,6 +500,8 @@ $('l-entrar').addEventListener('click', async () => {
       return;
     }
     $('l-pass').value = '';
+    // ya puso la contraseña de Stock: que la Hoja de trabajo no se la pida otra vez (misma marca que ADORNO_SSO.recordar en index.html)
+    try { localStorage.setItem('adorno-modulo-stock', email.toLowerCase()); } catch (_) {}
   } catch (_) {
     $('l-err').textContent = 'No se pudo entrar. Revisá la conexión y probá de nuevo.';
   } finally {
@@ -504,7 +514,7 @@ document.addEventListener('DOMContentLoaded', () => { if (window.ADORNO_MFA) ADO
 sb.auth.onAuthStateChange((_ev, session) => { if (!entrando) ponerUsuario(session); });
 (async () => {
   document.documentElement.style.setProperty('--alto-header', document.querySelector('.header').offsetHeight + 'px');
-  $('sin-app').hidden = APP;
+  $('sin-app').hidden = APP; $('ir-hoja').hidden = !APP;
   if (APP) { try { appEstado = JSON.parse(AdornoLector.info()); } catch (_) {} $('pie').innerHTML += ' · app ' + escHtml(appEstado.app || ''); }
   pintarEstado();
   recuperarPasada();
