@@ -5,6 +5,7 @@
 //  mercadería viene en tandas) y nunca pisa la de otra persona; para corregir se anula la carga.
 //  Cada 4 segundos se fija si hay cargas nuevas de los demás (solo con la pantalla a la vista).
 //  Base: stock_hoja_avance, stock_hoja_contar, stock_hoja_conteo_anular. Usa hoja.js y abrirScanner(alLeer) de index.html.
+//  (22-dic-2026) En la lectora C72 se suma «Leer RFID»: está al final de este archivo.
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 const HC = { id: null, filas: [], porSku: new Map(), conteos: [], v: null, filtro: 'faltan', busca: '', timer: null, sinRed: false, dlg: null, descFuera: {} };
 const hcAviso = m => (typeof avisoError === 'function' ? avisoError : toast)(m);
@@ -27,7 +28,7 @@ function hcEquipo() {
   }
   return tipo + ' ' + cod;
 }
-const HC_MODO = { tabla: 'tocando la fila', mano: 'escribiendo el SKU', camara: 'con la cámara' };
+const HC_MODO = { tabla: 'tocando la fila', mano: 'escribiendo el SKU', camara: 'con la cámara', rfid: 'con RFID' };
 const HC_QR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8h3v3H8zM13 13h3v3h-3zM14 8h2v2M8 14h2v2"/></svg>';
 
 // con Wi-Fi flojo un pedido puede quedar colgado: a los 12 segundos se da por cortado
@@ -86,7 +87,7 @@ async function hcAbrir(id) {
   hcTomar(a.data);
   hojaCont().innerHTML = `<div class="hj-cab"><h2>Contar · remito${HOJA.elegidos.length === 1 ? '' : 's'} ${escHtml(HOJA.elegidos.map(r => hojaNum(r.remito)).join(', '))}</h2><button class="hj-b" onclick="hcSalir()">← Volver</button><button class="hj-b" onclick="hcHistorial()">Historial</button></div>
     <div class="hc-top"><div id="hc-red"></div><div id="hc-res"></div>
-      <div class="hc-bus"><input id="hc-sku" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Escribí el SKU" oninput="HC.busca=this.value;hcLista()" onkeydown="if(event.key==='Enter'){event.preventDefault();hcEscrito()}"><button class="hj-b pri hc-esc" onclick="hcEscanear()">${HC_QR}Escanear</button></div>
+      <div class="hc-bus"><input id="hc-sku" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Escribí el SKU" oninput="HC.busca=this.value;hcLista()" onkeydown="if(event.key==='Enter'){event.preventDefault();hcEscrito()}">${hcHayRfid() ? `<button class="hj-b pri hc-esc" onclick="hcRfid()">${HC_RFID}Leer RFID</button>` : `<button class="hj-b pri hc-esc" onclick="hcEscanear()">${HC_QR}Escanear</button>`}</div>
       <div class="hc-chips" id="hc-chips"></div></div>
     <div id="hc-lista"></div>`;
   hcPintar(); scrollTo(0, 0);
@@ -94,7 +95,7 @@ async function hcAbrir(id) {
   if (typeof precargarLector === 'function') precargarLector();   // en iPhone el lector se baja antes, no al tocar Escanear
   if (typeof espCargarFotos === 'function') espCargarFotos(HC.filas.map(f => f.sku)).then(() => { if (HC.id === id) hcLista(); });
 }
-function hcParar() { clearInterval(HC.timer); HC.timer = null; HC.id = null; hcCerrar(); }
+function hcParar() { clearInterval(HC.timer); HC.timer = null; HC.id = null; hcCerrar(); if (typeof hrCerrar === 'function') hrCerrar(); }
 function hcSalir() { hcParar(); hojaCargar(); scrollTo(0, 0); }
 
 // ── Lo que cargan los demás ──
@@ -275,4 +276,194 @@ function hcHistorialPintar() {
   document.getElementById('hc-hsub').textContent = cs.length ? `${hojaN(cs.length)} carga${cs.length === 1 ? '' : 's'} · ${hojaN(cs.reduce((t, c) => t + c.cantidad, 0))} unidades` : 'Todavía no se cargó nada';
   el.innerHTML = !cs.length ? '' : '<div class="hc-eq"><b>Por equipo</b>' + [...eq].sort((a, b) => b[1].u - a[1].u).map(([k, x]) => `<div><span>${escHtml(k)}<br><small style="font-size:12.5px">${escHtml([...x.q].join(', '))}</small></span><span style="white-space:nowrap;text-align:right">${hojaN(x.u)} un.<br><small style="font-size:12.5px">${hojaN(x.n)} carga${x.n === 1 ? '' : 's'}</small></span></div>`).join('') + '</div>' +
     '<div class="hc-his">' + cs.slice().reverse().map(c => `<div><span><strong>${hojaN(c.cantidad)}</strong> · <b>${escHtml(c.sku)}</b> · ${escHtml(hcNom(c.nombre))} · ${hojaCuando(c.at)}<small>${escHtml((c.equipo ? c.equipo + ' · ' : '') + (HC_MODO[c.modo] || ''))}</small></span></div>`).join('') + '</div>';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+//  📡 LEER CON RFID (22-dic-2026, pedido de JP) · solo dentro de la app «Lector Adorno» de la C72 (window.AdornoLector)
+//  La app manda las etiquetas de a tandas a window.adornoLector.tags([{e: EPC, t: TID, r}]); el SKU sale del EPC con
+//  hexATexto() (rfid_comun.js, de la charla de RFID). Cada etiqueta tiene un número único (TID): la base guarda cuáles ya
+//  se contaron en la hoja, así dos pasadas o dos lectoras no cuentan dos veces. Antes de guardar se muestra un resumen y
+//  la persona confirma. Lo que no es de la hoja y lo que ya se contó a mano viene destildado.
+//  Base: stock_hoja_rfid_revisar, stock_hoja_contar_rfid (sql/2026-12-22_stock_hoja_conteo_rfid.sql).
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+const HC_RFID = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>';
+const hcHayRfid = () => !!window.AdornoLector && typeof hexATexto === 'function';
+const HR = { fase: null, tags: new Map(), medias: new Set(), ajenas: new Set(), leyendo: false, error: '', sel: new Set(), grupos: null, lote: null, guardando: false, verFuera: false, pinta: 0 };
+const hrApp = (f, ...a) => { try { return window.AdornoLector[f](...a); } catch (_) { return null; } };
+const hrPl = (n, uno, muchos) => hojaN(n) + ' ' + (n === 1 ? uno : muchos);
+
+(function () {
+  const previo = window.adornoLector;   // si otra pantalla de Stock ya escucha a la lectora, le sigue llegando
+  window.adornoLector = {
+    tags(arr) {
+      if (HR.fase !== 'leer') { if (!HR.fase && previo && previo.tags) previo.tags(arr); return; }   // fuera del panel, el gatillo no carga nada acá
+      for (const x of arr || []) {
+        const epc = String(x.e || '').toUpperCase(), tid = String(x.t || '').toUpperCase().trim();
+        if (!epc) continue;
+        const sku = hexATexto(epc);
+        if (!sku) { HR.ajenas.add(tid || epc); continue; }   // sin grabar o de otro: por TID cuenta mejor que por EPC
+        if (!tid) { HR.medias.add(epc); continue; }   // sin número único no se puede evitar contarla dos veces
+        HR.medias.delete(epc);
+        HR.tags.set(tid, sku.toUpperCase());
+      }
+      if (!HR.pinta) HR.pinta = setTimeout(() => { HR.pinta = 0; hrLeerPintar(); }, 200);
+    },
+    estado(o) {
+      if (!HR.fase) { if (previo && previo.estado) previo.estado(o); return; }
+      HR.leyendo = !!(o && o.leyendo); HR.error = (o && o.error) || '';
+      hrLeerPintar();
+    },
+  };
+  const st = document.createElement('style');
+  st.textContent = `
+.hr-n{text-align:center;margin:16px 0 4px}.hr-n strong{display:block;font-size:54px;line-height:1;color:var(--text)}.hr-n span{font-size:15px;font-weight:700;color:var(--primary-dark)}
+.hr-est{text-align:center;font-size:15px;font-weight:700;color:#1f2937;margin:8px 0 2px}.hr-est.on{color:#15803d}
+.hr-ay{text-align:center;font-size:13.5px;color:#1f2937;margin:0 0 4px}
+.hr-s{font-size:16px;font-weight:700;color:var(--primary-dark);margin:16px 0 6px}
+.hr-g{border-radius:16px;overflow:hidden;border:1px solid var(--border)}
+.hr-f{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;padding:9px 11px;border-top:1px solid var(--border);background:white}.hr-f:first-child{border-top:none}.hr-f:nth-child(even){background:#eef3f2}
+.hr-f b{font-size:15.5px}.hr-f small{display:block;font-size:13px;color:#1f2937;line-height:1.25}.hr-f em{display:block;font-style:normal;font-size:12.5px;font-weight:700;color:#7c2d12;margin-top:2px}
+.hr-f>strong{font-size:19px;white-space:nowrap}
+.hr-t{width:36px;height:36px;border-radius:50%;border:2px solid var(--primary);background:white;color:white;font-size:19px;font-weight:700;cursor:pointer;padding:0;line-height:1}.hr-t.on{background:#15803d;border-color:#15803d}
+.hr-i{background:var(--primary-claro);border-radius:14px;padding:10px 14px;font-size:14px;color:var(--text);margin-top:10px}.hr-i b{color:var(--primary-dark)}
+.hr-i button{border:none;background:none;color:var(--primary-dark);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:4px}`;
+  document.head.appendChild(st);
+})();
+
+function hcRfid() {
+  if (verComo()) { avisoVerComo('stock.buscar', HOJA.local, 'h'); return; }
+  if (!hcHayRfid() || !HC.id) return;
+  hcCerrar();
+  Object.assign(HR, { fase: 'leer', tags: new Map(), medias: new Set(), ajenas: new Set(), sel: new Set(), grupos: null, lote: hcUid(), guardando: false, verFuera: false, error: '' });
+  HR.leyendo = !!hrApp('leyendo');
+  hrApp('olvidar');
+  const bg = document.createElement('div'); bg.className = 'hc-bg'; bg.id = 'hc-rbg';
+  bg.innerHTML = '<div class="hc-dlg" role="dialog" aria-modal="true"><div class="hc-cab"><div style="flex:1"><h3>Leer con RFID</h3><p id="hr-sub"></p></div></div><div id="hr-cont"></div></div>';
+  document.body.appendChild(bg);
+  hrLeerArmar();
+}
+function hrCerrar() {
+  if (!HR.fase) return;
+  if (hrApp('leyendo')) hrApp('parar');
+  clearTimeout(HR.pinta); HR.pinta = 0; HR.fase = null;
+  document.getElementById('hc-rbg')?.remove();
+}
+
+// ── 1 · Leer ──
+function hrLeerArmar() {
+  HR.fase = 'leer';
+  document.getElementById('hr-sub').textContent = 'Pasá la lectora por la mercadería de esta hoja';
+  document.getElementById('hr-cont').innerHTML = `<div class="hr-n"><strong id="hr-num">0</strong><span id="hr-art"></span></div>
+    <div class="hr-est" id="hr-est"></div><p class="hr-ay">Podés usar el gatillo de la lectora o el botón.</p><div id="hr-msg"></div>
+    <div class="hc-acc"><button class="hj-b pri" id="hr-bl" onclick="hrGatillo()"></button><button class="hj-b pri" id="hr-bv" onclick="hrResumen()">Ver lo que leí</button><button class="hj-b" onclick="hrCerrar()">Cancelar</button></div>`;
+  hrLeerPintar();
+}
+function hrGatillo() {
+  if (hrApp('leyendo')) hrApp('parar');
+  else if (!hrApp('iniciar')) { HR.error = HR.error || 'La lectora no arrancó. Cerrá la app, abrila de nuevo y probá otra vez.'; }
+  HR.leyendo = !!hrApp('leyendo'); hrLeerPintar();
+}
+function hrLeerPintar() {
+  if (HR.fase !== 'leer' || !document.getElementById('hr-num')) return;
+  const n = HR.tags.size, arts = new Set(HR.tags.values()).size;
+  document.getElementById('hr-num').textContent = hojaN(n);
+  document.getElementById('hr-art').textContent = (n === 1 ? 'etiqueta leída' : 'etiquetas leídas') + (n ? ' · ' + hrPl(arts, 'artículo', 'artículos') : '');
+  const e = document.getElementById('hr-est'); e.textContent = HR.leyendo ? 'Leyendo…' : n ? 'En pausa' : 'Lista para leer'; e.className = 'hr-est' + (HR.leyendo ? ' on' : '');
+  document.getElementById('hr-bl').textContent = HR.leyendo ? 'Parar' : n ? 'Seguir leyendo' : 'Empezar a leer';
+  document.getElementById('hr-bl').className = 'hj-b' + (n && !HR.leyendo ? '' : ' pri');
+  document.getElementById('hr-bv').style.display = n ? '' : 'none';
+  // si todo llega sin número o sin grabar, el contador queda en 0: que se vea por qué
+  const med = [...new Set([...HR.medias].map(hexATexto).filter(Boolean))];
+  document.getElementById('hr-msg').innerHTML = (HR.error ? `<div class="hc-msg">${escHtml(HR.error)}</div>` : '')
+    + (med.length ? `<div class="hc-msg">Etiquetas leídas a medias (${escHtml(med.join(', '))}): pasá la lectora de nuevo, más despacio.</div>` : '')
+    + (HR.ajenas.size ? `<div class="hr-i">${hrPl(HR.ajenas.size, 'etiqueta sin grabar o que no es nuestra', 'etiquetas sin grabar o que no son nuestras')}: no se cuentan.</div>` : '');
+}
+
+// ── 2 · Resumen: qué se va a cargar ──
+async function hrResumen() {
+  if (HR.fase !== 'leer' || !HR.tags.size) return;
+  const id = HC.id, lote = HR.lote;
+  HR.fase = 'revisa';
+  document.getElementById('hr-sub').textContent = '';
+  document.getElementById('hr-cont').innerHTML = '<div class="hj-vacio">Revisando las etiquetas…</div>';
+  if (hrApp('leyendo')) hrApp('parar');
+  HR.fase = 'leer'; await new Promise(r => setTimeout(r, 300)); if (HR.lote !== lote || HR.fase !== 'leer') return;   // la app puede mandar un paquete más después de parar
+  HR.fase = 'revisa';
+  const tags = [...HR.tags].map(([tid, sku]) => ({ tid, sku }));
+  let r; try { r = await hcRpc('stock_hoja_rfid_revisar', { p_id: id, p_tags: tags }); } catch (e) { r = { error: e }; }
+  if (HC.id !== id || HR.lote !== lote || HR.fase !== 'revisa') return;
+  if (r.error) {
+    document.getElementById('hr-cont').innerHTML = `<div class="hc-msg">${escHtml(r.error.code ? errTxt(r.error) : 'No pude revisar las etiquetas: fijate si hay Wi-Fi. Lo que leíste no se perdió.')}</div>
+      <div class="hc-acc"><button class="hj-b pri" onclick="HR.fase='leer';hrResumen()">Probar de nuevo</button><button class="hj-b" onclick="hrLeerArmar()">Seguir leyendo</button><button class="hj-b" onclick="hrCerrar()">Cancelar</button></div>`;
+    return;
+  }
+  const ya = new Set(r.data.ya || []), otra = new Map((r.data.otra || []).map(o => [o.tid, o])), desc = new Map((r.data.articulos || []).map(a => [a.sku, a.descripcion || '']));
+  const g = { hoja: new Map(), fuera: new Map(), otra: new Map(), ya: 0, noExiste: new Map(), desc };
+  const mete = (m, k, v) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
+  tags.forEach(({ tid, sku }) => {
+    if (ya.has(tid)) g.ya++;
+    else if (otra.has(tid)) mete(g.otra, sku, otra.get(tid));
+    else if (HC.filas.some(f => f.sku === sku && !f.fuera)) mete(g.hoja, sku, tid);
+    else if (desc.has(sku)) mete(g.fuera, sku, tid);
+    else g.noExiste.set(sku, (g.noExiste.get(sku) || 0) + 1);
+  });
+  HR.grupos = g; HR.fase = 'resumen'; HR.verFuera = false;
+  // tildado de entrada: lo que es de la hoja y todavía no se contó de otra forma
+  HR.sel = new Set([...g.hoja.keys()].filter(s => !hrAMano(s)));
+  hrResumenPintar();
+}
+const hrAMano = sku => HC.conteos.some(c => c.sku === sku && c.modo !== 'rfid');
+function hrTil(sku) { if (HR.guardando) return; if (HR.sel.has(sku)) HR.sel.delete(sku); else HR.sel.add(sku); hrResumenPintar(); }
+function hrFila(sku, tids, fuera) {
+  const f = HC.filas.find(x => x.sku === sku), q = hcHecho({ sku }), n = tids.length, on = HR.sel.has(sku);
+  const d = (f && f.desc) || HR.grupos.desc.get(sku) || '';
+  let av = '';
+  if (!fuera && hrAMano(sku)) av = `Ya hay ${hojaN(q)} contadas a mano o con la cámara: tildalo solo si estas son otras.`;
+  else if (!fuera && on && q + n > f.esp) av = `Con estas serían ${hojaN(q + n)}: ${hojaN(q + n - f.esp)} más de las que tienen que venir.`;
+  return `<div class="hr-f"><button class="hr-t${on ? ' on' : ''}" data-sku="${escHtml(sku)}" onclick="hrTil(this.dataset.sku)" aria-pressed="${on}" aria-label="Cargar ${escHtml(sku)}">✓</button>
+    <span><b>${escHtml(sku)}</b><small>${escHtml(d)}</small><small>${fuera ? 'No está en la hoja' + (q ? ` · ya hay ${hojaN(q)} anotadas` : '') : `Ya contadas ${hojaN(q)} de ${hojaN(f.esp)}`}</small>${av ? `<em>${av}</em>` : ''}</span><strong>+ ${hojaN(n)}</strong></div>`;
+}
+function hrResumenPintar() {
+  const c = document.getElementById('hr-cont'), g = HR.grupos; if (!c || HR.fase !== 'resumen') return;
+  const orden = m => [...m].sort((a, b) => hojaOrden(a[0], b[0]));
+  const tot = m => [...m.values()].reduce((t, a) => t + a.length, 0);
+  const sel = [...g.hoja, ...g.fuera].filter(([s]) => HR.sel.has(s)).reduce((t, [, a]) => t + a.length, 0);
+  document.getElementById('hr-sub').textContent = `${hrPl(HR.tags.size, 'etiqueta leída', 'etiquetas leídas')} · se cargan las tildadas`;
+  let h = '';
+  if (g.hoja.size) h += `<div class="hr-s">De esta hoja · ${hrPl(tot(g.hoja), 'etiqueta', 'etiquetas')}</div><div class="hr-g">${orden(g.hoja).map(([s, a]) => hrFila(s, a, false)).join('')}</div>`;
+  else h += '<div class="hc-msg" style="margin-top:14px">Ninguna etiqueta nueva es de esta hoja.</div>';
+  if (g.fuera.size) h += `<div class="hr-i"><b>No son de esta hoja:</b> ${hrPl(tot(g.fuera), 'etiqueta', 'etiquetas')} de ${hrPl(g.fuera.size, 'artículo', 'artículos')}. No se cargan, salvo que las tildes. <button onclick="HR.verFuera=!HR.verFuera;hrResumenPintar()">${HR.verFuera ? 'Ocultar' : 'Ver cuáles'}</button></div>`
+    + (HR.verFuera ? `<div class="hr-g" style="margin-top:8px">${orden(g.fuera).map(([s, a]) => hrFila(s, a, true)).join('')}</div>` : '');
+  if (g.otra.size) h += `<div class="hr-i"><b>Ya contadas en otra hoja:</b> ${hrPl(tot(g.otra), 'etiqueta', 'etiquetas')}. No se cargan.<br>${orden(g.otra).map(([s, a]) => `${escHtml(s)} × ${hojaN(a.length)} · remito ${escHtml([...new Set(a.flatMap(o => o.remitos || []))].map(hojaNum).join(', '))}`).join('<br>')}</div>`;
+  if (g.ya) h += `<div class="hr-i"><b>Ya estaban contadas en esta hoja:</b> ${hrPl(g.ya, 'etiqueta', 'etiquetas')}. No se cargan de nuevo.</div>`;
+  const medias = [...HR.medias].map(hexATexto).filter(Boolean);
+  if (medias.length) h += `<div class="hc-msg">Hubo etiquetas leídas a medias (${escHtml([...new Set(medias)].join(', '))}). Tocá «Seguir leyendo» y pasá la lectora de nuevo por esos artículos.</div>`;
+  if (g.noExiste.size) h += `<div class="hc-msg">Hay ${hrPl([...g.noExiste.values()].reduce((t, x) => t + x, 0), 'etiqueta', 'etiquetas')} con un código que no existe (${escHtml([...g.noExiste.keys()].join(', '))}). No se cargan: avisale a la Oficina.</div>`;
+  if (HR.ajenas.size) h += `<div class="hr-i">${hrPl(HR.ajenas.size, 'etiqueta sin grabar o que no es nuestra', 'etiquetas sin grabar o que no son nuestras')}: no se cuentan. Si son de este remito, salieron mal de la impresora: avisale a la Oficina.</div>`;
+  h += `<div id="hr-msg"></div><div class="hc-acc" id="hr-acc"><button class="hj-b pri" onclick="hrGuardar()"${sel ? '' : ' disabled'}>${sel ? 'Cargar ' + hrPl(sel, 'etiqueta', 'etiquetas') : 'No hay nada tildado'}</button><button class="hj-b" onclick="hrLeerArmar()">Seguir leyendo</button><button class="hj-b" onclick="hrCerrar()">Cancelar</button></div>`;
+  const y = c.parentElement.scrollTop; c.innerHTML = h; c.parentElement.scrollTop = y;
+}
+async function hrGuardar() {
+  const g = HR.grupos, id = HC.id, lote = HR.lote;
+  if (!g || HR.guardando || HR.fase !== 'resumen') return;
+  const tags = [], hayFuera = [...g.fuera.keys()].some(s => HR.sel.has(s));
+  [...g.hoja, ...g.fuera].forEach(([sku, tids]) => { if (HR.sel.has(sku)) tids.forEach(tid => tags.push({ sku, tid })); });
+  if (!tags.length) return;
+  HR.guardando = true;
+  const botones = si => document.querySelectorAll('#hr-acc button, .hr-t').forEach(b => { b.disabled = !si; });
+  botones(false);
+  let r; try { r = await hcRpc('stock_hoja_contar_rfid', { p_id: id, p_lote: lote, p_tags: tags, p_fuera: hayFuera, p_equipo: hcEquipo() }); } catch (e) { r = { error: e }; }
+  if (HC.id !== id || HR.lote !== lote) return;
+  HR.guardando = false;
+  if (r.error) {
+    botones(true);
+    // si se cortó la conexión no se sabe si entró: reintentar no carga dos veces, la base saltea las etiquetas ya contadas
+    const m = document.getElementById('hr-msg');
+    if (m) m.innerHTML = `<div class="hc-msg">${escHtml(r.error.code ? errTxt(r.error) : 'No se pudo confirmar la carga. Fijate si hay Wi-Fi y tocá Cargar de nuevo: no se carga dos veces.')}</div>`;
+    return;
+  }
+  if (navigator.vibrate) navigator.vibrate(60);
+  hcTomar(r.data); hrCerrar(); hcPintar();
+  const n = r.data.cargadas || 0, rep = r.data.repetidas || 0;
+  toast(n ? `${hrPl(n, 'etiqueta cargada', 'etiquetas cargadas')}${rep ? ` · ${hojaN(rep)} ya estaban` : ''}` : 'Esas etiquetas ya estaban cargadas');
 }

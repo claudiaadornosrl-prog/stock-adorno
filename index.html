@@ -1514,6 +1514,12 @@ async function detectarAdmin() {
     history.replaceState(null, '', location.pathname);
     verTab('inventario');
   }
+  if (new URLSearchParams(location.search).get('vista') === 'hoja' && tabVisible('hoja')) {   // (22-dic) acceso directo desde la lectora RFID
+    const contar = Number(new URLSearchParams(location.search).get('contar')) || 0;
+    history.replaceState(null, '', location.pathname);
+    verTab('hoja');
+    if (contar) hcAbrir(contar);
+  }
   if (new URLSearchParams(location.search).get('vista') === 'redistribucion' && veo('stock.redistribucion')) {
     history.replaceState(null, '', location.pathname);
     verTab('redis');
@@ -3785,8 +3791,8 @@ mostrarVacio();
   }, true);
 })();
 </script>
-<script src="manual.js?v=36"></script>
-<script src="hoja.js?v=3"></script><script src="hoja_contar.js?v=4"></script><script src="reponer.js?v=1"></script><!-- (16-dic-2026) 📋 hoja de trabajo: controlar los remitos de Familia -->
+<script src="manual.js?v=37"></script>
+<script src="rfid_comun.js?v=1"></script><script src="hoja.js?v=3"></script><script src="hoja_contar.js?v=5"></script><script src="reponer.js?v=1"></script><!-- (16-dic-2026) 📋 hoja de trabajo: controlar los remitos de Familia -->
 <script src="inventario.js?v=5"></script>
 <script>
 // (24-ago) Blindaje iOS: re-suscripcion automatica de push (ver regla en
