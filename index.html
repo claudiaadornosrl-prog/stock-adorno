@@ -2250,8 +2250,8 @@ async function buscar(vaciar) {
   // Sanitizar para el filtro or= de PostgREST (sin comas/paréntesis/%)
   const qSafe = q.replace(/[,()%\\]/g, ' ').trim();
   try {
-    let query = sb.from('stock_articulos')
-      .select('local, sku, descripcion, descripcion_adicional, proveedor, material, stock, precio, updated_at, discontinuado');
+    const COLS = 'local, sku, descripcion, descripcion_adicional, proveedor, material, stock, precio, updated_at, discontinuado';
+    let query = sb.from('stock_articulos').select(COLS);
     if (buscarPorProveedor) {
       // Modo proveedor: matchea solo el campo proveedor (con alias tipo FGR)
       const alias = PROVEEDOR_ALIAS[qSafe.toLowerCase()] || qSafe;
@@ -2259,13 +2259,25 @@ async function buscar(vaciar) {
     } else {
       query = query.or(`sku.ilike.%${qSafe}%,descripcion.ilike.%${qSafe}%,descripcion_adicional.ilike.%${qSafe}%`).limit(150);
     }
-    const { data, error } = await query;
+    const { data: hallados, error } = await query;
     if (error) throw error;
-    ultimoResultado = { articulos: agrupar(data || []), q };
-    if ((data || []).length) guardarReciente(q);
+    // (24-dic-2026, JP) El tope corta por renglón y hay un renglón por local: en una búsqueda amplia («alfombra») a algunos
+    // artículos les llegaba un solo local y los otros salían con raya, como si no tuvieran stock cargado. Con los
+    // artículos hallados se piden siempre todos sus locales (de a 150 artículos = 450 renglones como mucho por pedido).
+    let data = hallados || [];
+    const skus = [...new Set(data.map(r => r.sku))];
+    if (skus.length) {
+      const partes = []; for (let i = 0; i < skus.length; i += 150) partes.push(skus.slice(i, i + 150));
+      const rs = await Promise.all(partes.map(p => sb.from('stock_articulos').select(COLS).in('sku', p)));
+      const mal = rs.find(r => r.error); if (mal) throw mal.error;
+      const pos = new Map(skus.map((x, i) => [x, i]));
+      data = rs.flatMap(r => r.data || []).sort((a, b) => pos.get(a.sku) - pos.get(b.sku));
+    }
+    ultimoResultado = { articulos: agrupar(data), q };
+    if (data.length) guardarReciente(q);
     render(ultimoResultado.articulos, q);
     const inp = document.getElementById('q');
-    if (vaciar && (data || []).length && inp.value.trim() === q) {   // si mientras tanto escribió otra cosa, no se la borro
+    if (vaciar && data.length && inp.value.trim() === q) {   // si mientras tanto escribió otra cosa, no se la borro
       inp.value = '';
       inp.placeholder = `🔎 ${q} · escribí otro código y Enter`;
       inp.focus();
@@ -3791,7 +3803,7 @@ mostrarVacio();
   }, true);
 })();
 </script>
-<script src="manual.js?v=38"></script>
+<script src="manual.js?v=39"></script>
 <script src="rfid_comun.js?v=1"></script><script src="hoja.js?v=3"></script><script src="hoja_contar.js?v=5"></script><script src="reponer.js?v=1"></script><!-- (16-dic-2026) 📋 hoja de trabajo: controlar los remitos de Familia -->
 <script src="inventario.js?v=5"></script>
 <script>
